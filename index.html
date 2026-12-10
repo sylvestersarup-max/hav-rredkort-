@@ -429,6 +429,15 @@ function clearWhite(g){const d=g.getImageData(0,0,256,256),a=d.data;let w=0,k=0;
       const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b),mx=Math.max(r,G,b);if(mx<110||mn<70||mx-mn>90)continue;
       if((x>0&&a[i-1]<128)||(x<255&&a[i+7]<128)||(y>0&&a[i-1021]<128)||(y<255&&a[i+1027]<128))kill.push(i)}
     if(!kill.length)break;for(const i of kill)a[i+3]=0}
+  /* soft edge: photo pixels within 6 px of a gap fade out, and the photo's own water colour next to the gap is
+     remembered so the fill below (Sentinel-2) is tinted to match it */
+  const D=new Uint8Array(65536);let gap=false;for(let j=0;j<65536;j++)if(a[j*4+3]===0){gap=true}else D[j]=255;
+  if(gap){for(let n=1;n<=6;n++)for(let y=0;y<256;y++)for(let x=0;x<256;x++){const j=y*256+x;if(D[j]!==255)continue;
+      if((x>0&&D[j-1]===n-1)||(x<255&&D[j+1]===n-1)||(y>0&&D[j-256]===n-1)||(y<255&&D[j+256]===n-1))D[j]=n}
+    let sr=0,sg=0,sb=0,c=0;
+    for(let j=0;j<65536;j++){const n=D[j];if(n===0||n>6)continue;const i=j*4,r=a[i],G=a[i+1],b=a[i+2];
+      if(Math.max(r,G,b)<110&&b>r+10&&G>r){sr+=r;sg+=G;sb+=b;c++}a[i+3]=Math.min(a[i+3],Math.round(255*n/7))}
+    if(c>150)learnSea(sr/c,sg/c,sb/c)}
   g.putImageData(d,0,0)}
 const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
   createTile(c,done){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
@@ -442,9 +451,14 @@ const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomF
 const S2Y=["2024","2020"],s2Url=(y,z,x,yy)=>`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${y}_3857/default/g/${z}/${yy}/${x}.jpg`;
 /* Sentinel-2 cloudless shows water almost black. Dark water pixels are recoloured to the dark blue of the aerial photo's water
    (keeping a little of the texture), so gaps in the aerial photo look like sea instead of black blocks. */
-function tintWater(g){const d=g.getImageData(0,0,256,256),a=d.data;
+let SEA_RGB=[4,49,66],seaRedraw=0;try{const v=JSON.parse(localStorage.getItem(LS+"-seargb"));if(Array.isArray(v)&&v.length===3)SEA_RGB=v}catch(e){}
+let seaDrawn=SEA_RGB.slice();
+function learnSea(r,g,b){SEA_RGB=SEA_RGB.map((v,k)=>v*.8+[r,g,b][k]*.2);
+  if(Math.max(...SEA_RGB.map((v,k)=>Math.abs(v-seaDrawn[k])))>4){clearTimeout(seaRedraw);seaRedraw=setTimeout(()=>{seaDrawn=SEA_RGB.slice();
+    try{localStorage.setItem(LS+"-seargb",JSON.stringify(SEA_RGB.map(Math.round)))}catch(e){}if(map.hasLayer(lowres))lowres.redraw()},1500)}}
+function tintWater(g){const[sr,sg,sb]=seaDrawn;const d=g.getImageData(0,0,256,256),a=d.data;
   for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mx=Math.max(r,G,b);if(mx>=44||r>G+6||r>b+6)continue;
-    const w=mx<=26?1:(44-mx)/18,f=.86+mx/90;a[i]=r*(1-w)+4*f*w;a[i+1]=G*(1-w)+50*f*w;a[i+2]=b*(1-w)+74*f*w}
+    const w=mx<=26?1:(44-mx)/18,f=.9+mx/130;a[i]=r*(1-w)+sr*f*w;a[i+1]=G*(1-w)+sg*f*w;a[i+2]=b*(1-w)+sb*f*w}
   g.putImageData(d,0,0)}
 const S2Layer=L.TileLayer.extend({createTile(c,done){const cv=document.createElement("canvas"),z=this._getZoomForUrl();cv.width=cv.height=256;cv.setAttribute("role","presentation");
   let i=0;const load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
