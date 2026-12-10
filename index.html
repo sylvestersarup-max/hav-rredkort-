@@ -16,35 +16,49 @@
    IDEA: a Danish nautical chart (søkort) with a guidebook page for every mark.
    PICTURE: the detailed coastline of Denmark, sea in chart teal, land as sand; spots as trout-spot pins; a wind rose per spot.
    COLOUR and TYPE: sea teal dominant, sand land, trout-orange accent; Archivo Narrow for chart labels, Archivo for text.
-   LAYOUT: slim top bar; guide panel left (search, filters, list or spot page), map right; stacked map-first under 900px. */
+   LAYOUT: a phone app: the map fills the screen, and a bottom tab bar switches to Spots, Catches, Rules and Settings,
+   each a full-screen page laid over the map (the map stays loaded underneath, so switching back is instant). */
 :root{color-scheme:light;
 --bg:#f7f6f2;--ink:#13221f;--mute:#566662;
 --sea:#1d5f6e;
 --card:#ffffff;--line:#dcd8cc;--acc:#e2632b;--acc2:#b8441a;
 --ok:#1f7a4d;--warn:#a3391a}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
 h1,h2,h3{font-family:"Archivo Narrow",Archivo,sans-serif;line-height:1.05;margin:0}
 h1{font-size:clamp(26px,3.4vw,36px)}h2{font-size:28px;margin-bottom:12px}h3{font-size:20px}
 a{color:var(--acc2)}
-.top{background:var(--sea);color:#f2f7f5;padding:14px max(3vw,16px);display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
-.status{display:flex;flex-wrap:wrap;gap:8px}
-.chip{border-radius:999px;padding:5px 12px;font-size:14px;background:#ffffff22;color:#fff;white-space:nowrap}
-.chip.hot{background:var(--acc);font-weight:600}
-.main{display:grid;grid-template-columns:400px minmax(0,1fr);height:calc(100vh - 70px);min-height:560px}
-#map{height:100%}
+.app{flex:1;position:relative;min-height:0}
+#map{position:absolute;inset:0;z-index:0}
 .leaflet-container{background:#123543;font:inherit}
-.side{border-right:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;overflow:hidden}
+.panel{position:absolute;inset:0;z-index:1;overflow:auto;overscroll-behavior:contain;background:var(--bg)}
+.wrap{max-width:760px;margin:0 auto;padding:18px 16px 32px}
+#tab-spots{background:var(--card)}#tab-spots>*{max-width:760px;margin-inline:auto}
+.sticky{position:sticky;top:0;z-index:1;background:var(--card)}
 .pad{padding:14px 16px;border-bottom:1px solid var(--line)}
-.scrolly{overflow:auto;flex:1}
+.tabbar{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabbar button{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:60px;padding:6px 0 5px;border:0;background:none;color:var(--mute);font:600 12px Archivo,sans-serif;cursor:pointer}
+.tabbar .ti{display:grid;place-items:center;width:56px;height:30px;border-radius:999px;transition:background .15s}
+.tabbar svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabbar [aria-selected=true]{color:var(--sea)}.tabbar [aria-selected=true] .ti{background:color-mix(in srgb,var(--sea) 15%,transparent)}
+.tabbar .tdot{position:absolute;top:7px;left:calc(50% + 12px);width:9px;height:9px;border-radius:50%;background:var(--acc);border:2px solid var(--card)}
+.status{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{border-radius:999px;padding:5px 12px;font-size:14px;background:var(--card);border:1px solid var(--line);white-space:nowrap}
+.chip.hot{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 .search{position:relative}
 .search input{padding-left:38px}
 .search svg{position:absolute;left:12px;top:13px;width:18px;height:18px;stroke:var(--mute);fill:none;stroke-width:2}
 .filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-top:10px;scrollbar-width:thin}
 .f{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 14px;min-height:38px;font:600 14px Archivo,sans-serif;cursor:pointer;white-space:nowrap}
 .f[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#fff}
-.wind{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
-.wind>div{flex:1 1 110px}
+.mapbottom{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.fab{min-height:48px;border:0;border-radius:999px;padding:0 20px;background:var(--acc);color:#fff;font:700 16px Archivo,sans-serif;cursor:pointer;box-shadow:0 2px 10px #0005}
+.adding .fab{display:none}
+.windbar{width:calc(100vw - 20px);max-width:420px;display:flex;gap:10px;align-items:center;background:var(--card);color:var(--ink);border-radius:12px;padding:8px 10px;box-shadow:0 2px 10px #0004}
+.windbar select{width:auto;flex:none;min-height:40px;padding:6px 8px;font-size:15px}
+.windbar>div{flex:1}.windbar input[type=range]{padding:0;min-height:30px;border:0;background:none}
+.wtl{display:block;font:600 13px/1.2 Archivo,sans-serif;color:var(--mute)}.wtl.old{color:var(--warn)}
 .spot{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border:0;border-bottom:1px solid var(--line);cursor:pointer;background:none;width:100%;text-align:left;color:inherit;font:inherit}
 .spot:hover,.spot:focus-visible{background:color-mix(in srgb,var(--acc) 9%,transparent)}
 .spot small{color:var(--mute);display:block;font-size:14px}
@@ -67,8 +81,6 @@ input[type=checkbox]{width:22px;min-height:22px;height:22px;vertical-align:middl
 .facts dt{color:var(--mute)}.facts dd{margin:0}
 .rose{width:120px;height:120px}
 .alert{background:color-mix(in srgb,var(--acc) 12%,transparent);border-left:4px solid var(--acc);padding:8px 12px;border-radius:0 8px 8px 0;font-size:14px;margin:10px 0}
-.band{padding:clamp(28px,4vw,56px) max(4vw,16px)}
-.grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;max-width:1240px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
 .stats{display:flex;flex-wrap:wrap;gap:24px;margin-bottom:16px}
 .stats b{display:block;font:700 32px "Archivo Narrow",sans-serif}
@@ -82,7 +94,7 @@ td.n{text-align:right;white-space:nowrap}
 dialog{border:0;border-radius:14px;padding:0;max-width:min(540px,94vw);width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0007}
 dialog::backdrop{background:#0008}
 dialog form{padding:20px;max-height:88vh;overflow:auto}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:2000;max-width:92vw}
+.toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:2000;max-width:92vw}
 .toast button{background:none;border:0;color:var(--acc);font-weight:700;cursor:pointer;min-height:36px}
 .pin{width:20px;height:20px;border-radius:50%;background:var(--c);border:2.5px solid #0f1c1a;box-shadow:0 1px 4px #0007;transition:transform .15s}
 .pin.match{outline:4px solid #ffd34d;outline-offset:2px}
@@ -90,8 +102,7 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .addbar{position:absolute;z-index:1000;top:10px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 8px 8px 14px;display:none;gap:10px;align-items:center;font-size:15px;white-space:nowrap}
 .adding .addbar{display:flex}.adding #map{cursor:crosshair}
 .addbar button{background:var(--acc);border:0;color:#fff;border-radius:8px;min-height:36px;padding:0 12px;font-weight:600;cursor:pointer}
-.mapwrap{position:relative;min-height:0}
-.loading{position:absolute;z-index:1000;bottom:28px;left:12px;background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 2px 8px #0003}
+.loading{position:absolute;z-index:1000;top:64px;left:50%;transform:translateX(-50%);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 2px 8px #0003}
 .warrow{pointer-events:none}.warrow svg{display:block;overflow:visible}.warrow b{position:absolute;left:50%;top:100%;transform:translate(-50%,-2px);font:700 11px Archivo,sans-serif;color:#fff;text-shadow:0 0 3px #0009;white-space:nowrap}
 .place{font:700 13px "Archivo Narrow",sans-serif;color:#f4efe0;text-shadow:0 0 3px #000a,0 0 1px #000;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none}
 .place.sea{color:#d6ecef;font-style:italic;font-weight:500}
@@ -124,23 +135,28 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .locbtn svg{width:24px;height:24px;stroke:var(--ink);stroke-width:2;fill:var(--ink)}.locbtn svg circle[fill=none]{fill:none}
 .locbtn[aria-pressed=true]{background:#1a73e8}.locbtn[aria-pressed=true] svg{stroke:#fff;fill:#fff}
 .lnk{background:none;border:0;padding:0;font:600 16px Archivo,sans-serif;color:var(--acc2);text-align:left;cursor:pointer;min-height:32px}
-@media(max-width:900px){.main{grid-template-columns:1fr;height:auto}.mapwrap{order:-1;height:62vh}.side{border-right:0;max-height:none}.scrolly{max-height:none}.grid2{grid-template-columns:1fr}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.detail .hero{grid-template-columns:minmax(0,1fr) 96px}.rose{width:96px;height:96px}.addbar{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<header class="top">
-  <h1>My sea trout coast</h1>
-  <button class="chip hot" id="hdrinst" type="button" hidden style="border:0;cursor:pointer;min-height:40px;font:600 15px Archivo,sans-serif">Install app</button>
-  <div class="status" id="status"></div>
-</header>
+<main class="app">
+  <div id="map" role="application" aria-label="Map of the Danish coast with fishing spots"></div>
+  <div class="addbar" id="addbar"><span>Tap the coast where you fish</span><button type="button" id="addhere" hidden>My position</button><button type="button" id="addcoords">Type coordinates</button><button type="button" id="addcancel">Cancel</button></div>
+  <div class="loading" id="loading">Loading detailed coastline…</div>
+  <div class="mapbottom" id="mapbottom">
+    <button class="fab" id="fab" type="button">+ Spot</button>
+    <div class="windbar">
+      <select id="wd" aria-label="Wind"><option value="auto">Forecast</option><option value="">Not set</option><option>N</option><option>NE</option><option>E</option><option>SE</option><option>S</option><option>SW</option><option>W</option><option>NW</option></select>
+      <div id="wtbox" hidden><span class="wtl" id="wtlabel">Forecast time</span><input id="wt" type="range" min="0" max="0" step="1" aria-labelledby="wtlabel"></div>
+      <div id="wsbox"><input id="ws" type="number" min="0" max="40" step="1" inputmode="numeric" placeholder="Strength, m/s" aria-label="Wind strength (m/s)"></div>
+    </div>
+  </div>
 
-<div class="main">
-  <aside class="side" aria-label="Spot guide">
-    <div id="listview" style="display:flex;flex-direction:column;min-height:0;flex:1">
-      <div class="pad">
+  <section class="panel" id="tab-spots" role="tabpanel" aria-label="Spots" hidden>
+    <div id="listview">
+      <div class="pad sticky">
         <div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
           <input id="q" type="search" placeholder="Search spots, notes, regions" aria-label="Search spots"></div>
         <div class="filters" id="regions" role="group" aria-label="Region"></div>
@@ -148,68 +164,63 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
           <button class="f" id="fwind" aria-pressed="false" type="button">Fits today's wind</button>
         </div>
       </div>
-      <div class="pad">
-        <div class="wind">
-          <div><label for="wd" style="margin-top:0">Wind</label>
-            <select id="wd"><option value="auto">Forecast (DMI model)</option><option value="">Not set</option><option>N</option><option>NE</option><option>E</option><option>SE</option><option>S</option><option>SW</option><option>W</option><option>NW</option></select></div>
-          <div id="wsbox"><label for="ws" style="margin-top:0">Strength (m/s)</label><input id="ws" type="number" min="0" max="40" step="1" inputmode="numeric" placeholder="e.g. 6"></div>
-        </div>
-        <div id="wtbox" hidden><label for="wt"><span id="wtlabel">Forecast time</span></label><input id="wt" type="range" min="0" max="0" step="1" style="padding:0;min-height:36px"></div>
-        <div class="hint" id="wsnote" style="margin-top:6px">Spots where the wind fits get a yellow ring.</div>
-      </div>
       <div class="pad row" style="justify-content:space-between">
         <span class="hint" id="count"></span>
-        <div class="row"><button class="btn" id="catchbtn" type="button">Log catch</button><button class="btn pri" id="addbtn" type="button">+ Add spot</button></div>
+        <button class="btn pri" id="addbtn" type="button">+ Add spot</button>
       </div>
-      <div class="scrolly" id="list"></div>
+      <div id="list"></div>
     </div>
-    <div id="detailview" class="scrolly" hidden></div>
-  </aside>
-  <div class="mapwrap">
-    <div id="map" role="application" aria-label="Map of the Danish coast with fishing spots"></div>
-    <div class="addbar" id="addbar"><span>Click the coast where you fish</span><button type="button" id="addhere" hidden>My position</button><button type="button" id="addcoords">Type coordinates</button><button type="button" id="addcancel">Cancel</button></div>
-    <div class="loading" id="loading">Loading detailed coastline…</div>
-  </div>
-</div>
+    <div id="detailview" hidden></div>
+  </section>
 
-<section class="band">
-  <div class="grid2">
-    <div>
-      <h2>Catch log</h2>
-      <div class="stats" id="stats"></div>
-      <div id="catches"></div>
+  <section class="panel" id="tab-catches" role="tabpanel" aria-label="Catches" hidden><div class="wrap">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">Catch log</h2><button class="btn pri" id="catchbtn" type="button">Log catch</button></div>
+    <div class="stats" id="stats"></div>
+    <div id="catches"></div>
+  </div></section>
+
+  <section class="panel" id="tab-rules" role="tabpanel" aria-label="Rules" hidden><div class="wrap">
+    <h2>Rules to check before you go</h2>
+    <div class="status" id="status"></div>
+    <div class="card">
+      <p style="margin-top:0"><b>Minimum size:</b> sea trout must be at least <b>40 cm</b> in salt water. Some local areas have their own rules.</p>
+      <p><b>Coloured fish closed season:</b> coloured (spawning-dress) sea trout are protected <b>16 November – 15 January</b>. Only bright, silver fish with loose scales may be kept.</p>
+      <p><b>Bornholm & the Wadden Sea:</b> longer closures for coloured fish — <b>16 Sep – end Feb</b> (Bornholm), <b>15 Sep – end Feb</b> (Wadden Sea). Sea trout are fully protected in Ringkøbing, Nissum and Stadil fjords.</p>
+      <p><b>Stream mouths:</b> usually a <b>500 m</b> protection zone (fredningsbælte), but some are bigger, smaller or seasonal. The rings on this map are reminders — check each stream.</p>
+      <p><b>Licence:</b> a <i>lystfiskertegn</i> is required from age 18 until state pension age.</p>
+      <p class="hint" style="margin-bottom:0">Sources: <a href="https://fiskeristyrelsen.dk/Media/638618188005114033/Fredning_og_mindstemaal_i_saltvand_2024.pdf" target="_blank" rel="noopener">Fiskeristyrelsen – fredning og mindstemål i saltvand 2024</a>, <a href="https://www.fiskepleje.dk/-/media/sites/fiskepleje/kyst/fiskeriregulering/lyst-og-fritidsfiskeri.pdf" target="_blank" rel="noopener">Fiskepleje – lyst- og fritidsfiskeri</a>. Always confirm current rules on fiskeristyrelsen.dk.</p>
     </div>
-    <div>
-      <h2>Rules to check before you go</h2>
-      <div class="card">
-        <p style="margin-top:0"><b>Minimum size:</b> sea trout must be at least <b>40 cm</b> in salt water. Some local areas have their own rules.</p>
-        <p><b>Coloured fish closed season:</b> coloured (spawning-dress) sea trout are protected <b>16 November – 15 January</b>. Only bright, silver fish with loose scales may be kept.</p>
-        <p><b>Bornholm & the Wadden Sea:</b> longer closures for coloured fish — <b>16 Sep – end Feb</b> (Bornholm), <b>15 Sep – end Feb</b> (Wadden Sea). Sea trout are fully protected in Ringkøbing, Nissum and Stadil fjords.</p>
-        <p><b>Stream mouths:</b> usually a <b>500 m</b> protection zone (fredningsbælte), but some are bigger, smaller or seasonal. The rings on this map are reminders — check each stream.</p>
-        <p><b>Licence:</b> a <i>lystfiskertegn</i> is required from age 18 until state pension age.</p>
-        <p class="hint" style="margin-bottom:0">Sources: <a href="https://fiskeristyrelsen.dk/Media/638618188005114033/Fredning_og_mindstemaal_i_saltvand_2024.pdf" target="_blank" rel="noopener">Fiskeristyrelsen – fredning og mindstemål i saltvand 2024</a>, <a href="https://www.fiskepleje.dk/-/media/sites/fiskepleje/kyst/fiskeriregulering/lyst-og-fritidsfiskeri.pdf" target="_blank" rel="noopener">Fiskepleje – lyst- og fritidsfiskeri</a>. Always confirm current rules on fiskeristyrelsen.dk.</p>
-      </div>
-      <h2 style="margin-top:32px">Aerial photos &amp; offline</h2>
-      <div class="card" id="offbody"><p class="hint" style="margin:0">Loading…</p></div>
-      <h2 style="margin-top:32px">Backup</h2>
-      <div class="card">
-        <p class="hint" style="margin-top:0" id="savemode">Saved on this device only.</p>
-        <h3 style="margin:14px 0 4px">Sync with GitHub (private)</h3>
-        <p class="hint" id="ghstat" aria-live="polite" style="margin-top:0">Not set up.</p>
-        <label for="ghrepo">Private repository</label><input id="ghrepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="your-name/havorredkort-data">
-        <label for="ghtok" style="margin-top:8px;display:block">Token</label><input id="ghtok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
-        <div class="row" style="margin-top:8px"><button class="btn pri" id="ghsave" type="button">Save and sync</button><button class="btn ghost" id="ghnow" type="button">Sync now</button><button class="btn ghost" id="ghoff" type="button">Forget token</button></div>
-        <p class="hint">The token is stored only in this browser. Make it on GitHub with access to this one repository and <i>Contents: Read and write</i>.</p>
-        <div class="row"><button class="btn" id="copyb" type="button">Copy all data</button><button class="btn ghost" id="impb" type="button">Import…</button></div>
-        <div id="impbox" hidden>
-          <label for="impt">Paste data copied from this page</label>
-          <textarea id="impt" rows="4"></textarea>
-          <div class="row" style="margin-top:8px"><button class="btn pri" id="impgo" type="button">Import (merges)</button><span class="hint" id="impmsg"></span></div>
-        </div>
+  </div></section>
+
+  <section class="panel" id="tab-settings" role="tabpanel" aria-label="Settings" hidden><div class="wrap">
+    <h2>Aerial photos &amp; offline</h2>
+    <div class="card" id="offbody"><p class="hint" style="margin:0">Loading…</p></div>
+    <h2 style="margin-top:32px">Backup</h2>
+    <div class="card">
+      <p class="hint" style="margin-top:0" id="savemode">Saved on this device only.</p>
+      <h3 style="margin:14px 0 4px">Sync with GitHub (private)</h3>
+      <p class="hint" id="ghstat" aria-live="polite" style="margin-top:0">Not set up.</p>
+      <label for="ghrepo">Private repository</label><input id="ghrepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="your-name/havorredkort-data">
+      <label for="ghtok" style="margin-top:8px;display:block">Token</label><input id="ghtok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+      <div class="row" style="margin-top:8px"><button class="btn pri" id="ghsave" type="button">Save and sync</button><button class="btn ghost" id="ghnow" type="button">Sync now</button><button class="btn ghost" id="ghoff" type="button">Forget token</button></div>
+      <p class="hint">The token is stored only in this browser. Make it on GitHub with access to this one repository and <i>Contents: Read and write</i>.</p>
+      <div class="row"><button class="btn" id="copyb" type="button">Copy all data</button><button class="btn ghost" id="impb" type="button">Import…</button></div>
+      <div id="impbox" hidden>
+        <label for="impt">Paste data copied from this page</label>
+        <textarea id="impt" rows="4"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn pri" id="impgo" type="button">Import (merges)</button><span class="hint" id="impmsg"></span></div>
       </div>
     </div>
-  </div>
-</section>
+  </div></section>
+</main>
+
+<nav class="tabbar" id="tabbar" role="tablist" aria-label="Sections">
+  <button type="button" role="tab" data-tab="map" aria-selected="true"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg></span>Map</button>
+  <button type="button" role="tab" data-tab="spots" aria-selected="false" aria-controls="tab-spots"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>Spots</button>
+  <button type="button" role="tab" data-tab="catches" aria-selected="false" aria-controls="tab-catches"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12c3-5 9.5-6 13.5-2.5L21 6v12l-5-3.5C12 18 5.5 17 2.5 12z"/><circle cx="8" cy="11" r=".6"/></svg></span>Catches</button>
+  <button type="button" role="tab" data-tab="rules" aria-selected="false" aria-controls="tab-rules"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.8-3.4 7.9-8 9-4.6-1.1-8-4.2-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>Rules<i class="tdot" id="rulesdot" hidden></i></button>
+  <button type="button" role="tab" data-tab="settings" aria-selected="false" aria-controls="tab-settings"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Settings</button>
+</nav>
 
 <dialog id="spotdlg"><form id="spotform" method="dialog">
   <h2 id="spottitle">New spot</h2>
@@ -343,7 +354,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 /* map */
 const map=L.map("map",{zoomSnap:.25,minZoom:6,maxZoom:19,maxBounds:[[53.6,6.5],[58.4,16.2]],preferCanvas:true}).fitBounds([[54.55,8.0],[57.75,15.2]]);
 map.attributionControl.setPrefix("").addAttribution('Coastline © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors');
-L.control.scale({imperial:false}).addTo(map);
+L.control.scale({imperial:false,position:"bottomright"}).addTo(map);
 const coarse=LAND.split("|").map(r=>[r.split(" ").map(p=>{const[x,y]=p.split(",");return[y/1000,x/1000]})]);
 /* olive land on dark sea: only seen where no Sentinel-2 picture is available (offline, outside saved or recently seen areas) */
 const LAND_STYLE={fillColor:"#6e7560",fillOpacity:1,color:"#565c49",interactive:false};
@@ -453,7 +464,7 @@ const LAYERS=[["arrows","Wind","Thin line arrow, points where the wind blows. Nu
   ["zones","Protection zones",`<span class="zkey" style="background:${ZCOL.year}"></span>all year <span class="zkey" style="background:${ZCOL.half}"></span>16 Sep–15 Mar <span class="zkey" style="background:${ZCOL.special}"></span>special. Shown when zoomed in; tap a zone for details`,`<svg width="22" height="22" viewBox="0 0 22 22"><path d="M2 2h18v18H2z" fill="${ZCOL.year}" fill-opacity=".5" stroke="${ZCOL.year}" stroke-width="2"/></svg>`]];
 const LayCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div","laymenu");
   d.innerHTML=`<button type="button" class="laybtn" id="laybtn" aria-expanded="false" aria-controls="laypanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Layers<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-  <div class="laypanel" id="laypanel" hidden>${LAYERS.map(([k,t,h,ic])=>`<label class="lay"><input type="checkbox" data-l="${k}"${LAY[k]?" checked":""}><span class="ico" aria-hidden="true">${ic}</span><span>${t}<small>${h}</small></span></label>`).join("")}<p class="laynote" id="seanote" aria-live="polite"></p></div>
+  <div class="laypanel" id="laypanel" hidden>${LAYERS.map(([k,t,h,ic])=>`<label class="lay"><input type="checkbox" data-l="${k}"${LAY[k]?" checked":""}><span class="ico" aria-hidden="true">${ic}</span><span>${t}<small>${h}</small></span></label>`).join("")}<p class="laynote" id="wsnote" aria-live="polite"></p><p class="laynote" id="seanote" aria-live="polite"></p></div>
   <div class="basenote" id="basenote" aria-live="polite"></div>`;
   L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
   d.querySelector("#laybtn").onclick=()=>setLayOpen(!LAY.open);
@@ -464,7 +475,7 @@ function setLayOpen(o){LAY.open=o;saveLay();$("laypanel").hidden=!o;$("laybtn").
 setLayOpen(LAY.open&&innerWidth>=600);
 function syncPhoto(){if(KEY&&!map.hasLayer(photo))photo.addTo(map);if(!KEY&&map.hasLayer(photo))map.removeLayer(photo);noteUpdate()}
 function noteUpdate(){const n=$("basenote");if(!n)return;
-  n.textContent=!KEY?"Add your Datafordeler key under “Aerial photos & offline” below the map to see sharp aerial photos.":
+  n.textContent=!KEY?"Add your Datafordeler key in Settings to see sharp aerial photos.":
     tileErrs>=12?(navigator.onLine?"Photos aren't loading – check the key.":"Offline – only saved areas show photos."):""}
 window.addEventListener("online",noteUpdate);window.addEventListener("offline",noteUpdate);
 
@@ -538,10 +549,9 @@ async function deleteArea(id){const a=AREAS.find(x=>x.id===id);if(!a)return;AREA
   for(const[z,x,y]of s2Tiles(a.bounds))for(const yr of S2Y){const k=s2Url(yr,z,x,y);if(!keep.has(k))await cache.delete(k)}
   renderOffline();flash("Offline area removed")}
 let deferredInstall=null;
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("hdrinst").hidden=false;renderOffline()});
-async function install(){const p=deferredInstall;deferredInstall=null;$("hdrinst").hidden=true;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()}
-$("hdrinst").onclick=install;
-window.addEventListener("appinstalled",()=>{deferredInstall=null;$("hdrinst").hidden=true;renderOffline()});
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;renderOffline()});
+async function install(){const p=deferredInstall;deferredInstall=null;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()}
+window.addEventListener("appinstalled",()=>{deferredInstall=null;renderOffline()});
 async function renderOffline(){const el=$("offbody");if(!el)return;
   const est=await navigator.storage?.estimate?.().catch(()=>null),standalone=matchMedia("(display-mode: standalone)").matches;
   el.innerHTML=`${standalone?"":deferredInstall?`<p style="margin-top:0"><button class="btn pri" id="instbtn" type="button">Install app</button></p>`:
@@ -562,7 +572,7 @@ async function renderOffline(){const el=$("offbody");if(!el)return;
   AREAS.forEach((a,i)=>{const r=list.querySelectorAll("tr")[i];if(!r)return;r.querySelector("[data-go]").textContent=a.name;
     r.querySelector("small").textContent=`${a.tiles} photos · ${fmtMB(a.bytes)} · ${a.date}${a.done?"":" · incomplete"}`});
   list.onclick=e=>{const g=e.target.closest("[data-go]"),d=e.target.closest("[data-del]");
-    if(g){const a=AREAS.find(x=>x.id===g.dataset.go);if(a){map.fitBounds(a.bounds);$("map").scrollIntoView({behavior:RM?"auto":"smooth"})}}
+    if(g){const a=AREAS.find(x=>x.id===g.dataset.go);if(a){map.fitBounds(a.bounds);showTab("map")}}
     if(d)deleteArea(d.dataset.del)};
   $("keysave").onclick=()=>{const v=$("keyin").value.trim();if(!/^[A-Za-z0-9._~+\/=-]{16,200}$/.test(v))return flash("That doesn't look like an API key");
     KEY=v;try{localStorage.setItem(LS+"-key",v)}catch(e){}tileErrs=0;photo.redraw();syncPhoto();renderOffline();flash("Key saved on this phone")};
@@ -594,11 +604,11 @@ function renderMap(vis){
   for(const s of vis){const col=TYPES[s.type]?.[1]||"#e2632b";
     if(s.type==="mouth"&&LAY.zones)L.circle([s.lat,s.lng],{radius:500,color:"#ff3b3b",weight:2,dashArray:"6 5",fillOpacity:.12,interactive:false,pane:"zones"}).addTo(zoneLayer);
     const m=L.marker([s.lat,s.lng],{icon:L.divIcon({className:"",html:`<div class="pin${fits(s)?" match":""}${s.id===selId?" sel":""}" style="--c:${col}"></div>`,iconSize:[20,20],iconAnchor:[10,10]}),title:s.name,keyboard:true,riseOnHover:true});
-    m.bindTooltip(esc(s.name),{direction:"top",offset:[0,-10]});m.on("click",()=>openDetail(s.id,true));m.addTo(spotLayer)}
+    m.bindTooltip(esc(s.name),{direction:"top",offset:[0,-10]});m.on("click",()=>{openDetail(s.id);showTab("spots")});m.addTo(spotLayer)}
 }
 map.on("click",e=>{if(!adding)return;setAdding(false);openSpot(null,e.latlng)});
 function setAdding(v){adding=v;document.body.classList.toggle("adding",v)}
-$("addbtn").onclick=()=>{setAdding(true);if(innerWidth<900)$("map").scrollIntoView({behavior:RM?"auto":"smooth"})};
+$("addbtn").onclick=$("fab").onclick=()=>{setAdding(true);showTab("map")};
 $("addcancel").onclick=e=>{e.stopPropagation();setAdding(false)};
 $("addcoords").onclick=e=>{e.stopPropagation();setAdding(false);openSpot(null,null)};
 
@@ -612,18 +622,19 @@ $("q").addEventListener("input",e=>{F.q=e.target.value;render()});
 
 /* wind */
 $("wd").value=wind||"";$("ws").value=ws??"";
-$("wd").onchange=e=>{wind=e.target.value||null;saveWind();syncWindUI();render();if(selId)openDetail(selId,true)};
+$("wd").onchange=e=>{wind=e.target.value||null;saveWind();syncWindUI();render()};
 const WD=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 function fmtTime(s){const[d,h]=s.split("T");const[y,m,dd]=d.split("-").map(Number);const wd=WD[new Date(y,m-1,dd).getDay()];return (d===today()?"today":wd+" "+dd+"/"+m)+" "+h}
 function nowKey(){const n=new Date();return today()+"T"+pad(n.getHours())+":00"}
 function syncWindUI(){const a=auto();$("wtbox").hidden=!a;$("wsbox").hidden=wind==="auto";
   if(wind==="auto"&&!WIND){$("wsnote").textContent="Wind forecast not loaded – pick a direction by hand."}
-  else if(a){const last=WIND.time[WIND.time.length-1];$("wtlabel").textContent="Forecast for "+fmtTime(WIND.time[wIdx])+(WIND.time[wIdx]===nowKey()?" (now)":"");
-    $("wsnote").textContent=(nowKey()>last?"This forecast is out of date – it refreshes when you are online. ":"")+`Arrows show where the wind blows. ${WIND.source}, fetched ${WIND.fetched.replace("T"," ").replace("Z","")} UTC.`}
+  else if(a){const old=nowKey()>WIND.time[WIND.time.length-1];$("wtlabel").textContent=fmtTime(WIND.time[wIdx])+(WIND.time[wIdx]===nowKey()?" (now)":"")+(old?" · out of date":"");
+    $("wtlabel").classList.toggle("old",old);
+    $("wsnote").textContent=(old?"This forecast is out of date – it refreshes when you are online. ":"")+`Arrows show where the wind blows. ${WIND.source}, fetched ${WIND.fetched.replace("T"," ").replace("Z","")} UTC.`}
   else renderWind()}
-$("wt").addEventListener("input",e=>{wIdx=+e.target.value;syncWindUI();render();if(selId&&!$("detailview").hidden)openDetail(selId,true)});
+$("wt").addEventListener("input",e=>{wIdx=+e.target.value;syncWindUI();render()});
 function applyWind(w){WIND=w;const nk=nowKey();let i=WIND.time.findIndex(t=>t>=nk);if(i<0)i=WIND.time.length-1;wIdx=i;
-  $("wt").max=WIND.time.length-1;$("wt").value=wIdx;syncWindUI();render();if(selId&&!$("detailview").hidden)openDetail(selId,true)}
+  $("wt").max=WIND.time.length-1;$("wt").value=wIdx;syncWindUI();render()}
 const num=v=>v==null||!Number.isFinite(+v)?null:+v;
 async function liveWind(pts){const la=pts.map(p=>p[0]).join(","),ln=pts.map(p=>p[1]).join(",");
   const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${ln}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms&timezone=Europe%2FCopenhagen&forecast_days=4&models=dmi_seamless`);
@@ -749,8 +760,8 @@ function renderList(vis){
   $("list").innerHTML=sp.length?sp.map(s=>{const n=state.catches.filter(c=>c.spotId===s.id).length;
     return `<button class="spot" type="button" data-id="${esc(s.id)}"><span class="dot" style="--c:${TYPES[s.type]?.[1]}"></span><span><b>${esc(s.name)}</b>
     <small>${esc(regionOf(s))} · ${esc(TYPES[s.type]?.[0]||"")}${n?` · ${n} fish`:""}</small>${fits(s)?`<span class="good">✓ fits the ${esc(spotWind(s))} wind</span>`:""}</span></button>`}).join(""):
-   `<p class="pad hint">${state.spots.length?"No spots match these filters.":"No spots yet. Press “+ Add spot”, then click where you fish."}</p>`}
-$("list").addEventListener("click",e=>{const b=e.target.closest(".spot");if(b)openDetail(b.dataset.id,false)});
+   `<p class="pad hint">${state.spots.length?"No spots match these filters.":"No spots yet. Press “+ Add spot”, then tap where you fish."}</p>`}
+$("list").addEventListener("click",e=>{const b=e.target.closest(".spot");if(b)openDetail(b.dataset.id)});
 
 /* wind rose */
 function rose(winds){const c=60,r=44;
@@ -760,7 +771,8 @@ function rose(winds){const c=60,r=44;
   return `<svg class="rose" viewBox="0 0 120 120" role="img" aria-label="Good winds: ${esc(winds?.join(", ")||"none set")}"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--line)"/>${pet}<circle cx="${c}" cy="${c}" r="4" fill="var(--ink)"/></svg>`}
 
 /* detail */
-function openDetail(id,fromMap){const s=state.spots.find(x=>x.id===id);if(!s)return closeDetail();selId=id;
+/* the spot page replaces the list in the Spots tab; render() redraws it while it is open, so wind changes show at once */
+function openDetail(id){const s=state.spots.find(x=>x.id===id);if(!s)return closeDetail();selId=id;
   const cs=state.catches.filter(c=>c.spotId===id).sort((a,b)=>b.date.localeCompare(a.date));const best=cs.reduce((m,c)=>Math.max(m,+c.len||0),0);
   const shut=closed(today(),s);const dir=`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`;
   $("detailview").innerHTML=`<div class="detail">
@@ -775,20 +787,16 @@ function openDetail(id,fromMap){const s=state.spots.find(x=>x.id===id);if(!s)ret
    <dt>Position</dt><dd>${(+s.lat).toFixed(4)}° N, ${(+s.lng).toFixed(4)}° E</dd></dl>
    ${s.notes?`<p>${esc(s.notes)}</p>`:""}
    <div class="row" style="margin:14px 0"><button class="btn pri" type="button" id="dlog">Log catch here</button><button class="btn" type="button" id="dedit">Edit</button>
-   <button class="btn" type="button" id="dphoto">Aerial photo</button><a class="btn" href="${esc(dir)}" target="_blank" rel="noopener">Directions ↗</a></div>
+   <button class="btn" type="button" id="dmap">Show on map</button><a class="btn" href="${esc(dir)}" target="_blank" rel="noopener">Directions ↗</a></div>
 
    <h3 style="margin-top:18px">Catches here</h3>${cs.length?`<p class="hint">${cs.length} fish · best ${best} cm</p><table><tbody>${cs.slice(0,8).map(c=>`<tr><td style="white-space:nowrap">${esc(c.date)}</td><td class="n">${esc(c.len)} cm</td><td>${c.color==="colored"?"Coloured":"Bright"}, ${c.released?"released":"kept"}</td><td>${esc(c.lure)}</td></tr>`).join("")}</tbody></table>`:`<p class="hint">No fish logged here yet.</p>`}
   </div>`;
-  $("listview").style.display="none";$("detailview").hidden=false;$("detailview").scrollTop=0;
-  $("back").onclick=closeDetail;
-  if($("dlog"))$("dlog").onclick=()=>openCatch(s.id);
-  if($("dedit"))$("dedit").onclick=()=>openSpot(s);
-  if($("dphoto"))$("dphoto").onclick=()=>{map.flyTo([s.lat,s.lng],Math.max(map.getZoom(),15.5),{duration:RM?0:.8});if(innerWidth<900)$("map").scrollIntoView({behavior:RM?"auto":"smooth"})};
-  renderMap(visible());
-  if(fromMap){if(innerWidth<900)$("detailview").scrollIntoView({behavior:RM?"auto":"smooth"})}
-  else{map.flyTo([s.lat,s.lng],Math.max(map.getZoom(),12),{duration:RM?0:.8});if(innerWidth<900)$("map").scrollIntoView({behavior:RM?"auto":"smooth"})}
-}
-function closeDetail(){selId=null;$("detailview").hidden=true;$("listview").style.display="flex";render()}
+  const fresh=$("detailview").hidden||$("detailview").dataset.id!==id;$("detailview").dataset.id=id;
+  $("listview").hidden=true;$("detailview").hidden=false;if(fresh)$("tab-spots").scrollTop=0;
+  $("back").onclick=closeDetail;$("dlog").onclick=()=>openCatch(s.id);$("dedit").onclick=()=>openSpot(s);
+  $("dmap").onclick=()=>{showTab("map");map.flyTo([s.lat,s.lng],Math.max(map.getZoom(),15.5),{duration:RM?0:.8})};
+  renderMap(visible())}
+function closeDetail(){selId=null;$("detailview").hidden=true;$("listview").hidden=false;render()}
 
 /* spot dialog */
 $("stype").innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join("");
@@ -814,7 +822,7 @@ function openSpot(s,latlng){editing=s||null;
 $("spotform").addEventListener("submit",e=>{e.preventDefault();const name=$("sname").value.trim(),p=coordMsg();
   if(!name){$("sname").focus();return}if(!p){$("scoord").focus();return}
   const o={...(editing||{id:uid(),created:Date.now()}),name,type:$("stype").value,region:$("sregion").value,bottom:$("sbottom").value,winds:spotWinds,wade:$("swade").value.trim(),park:$("spark").value.trim(),notes:$("snotes").value.trim(),...p};
-  const was=editing;put("spots",o);$("spotdlg").close();flash(was?"Spot updated":"Spot saved");openDetail(o.id,!was?false:true)});
+  put("spots",o);$("spotdlg").close();flash(editing?"Spot updated":"Spot saved");openDetail(o.id);showTab("spots")});
 $("scancel").onclick=()=>$("spotdlg").close();
 $("sdel").onclick=()=>{const s=editing;if(!s)return;$("spotdlg").close();del("spots",s.id);closeDetail();flash(`Deleted “${s.name}”`,()=>put("spots",s))};
 
@@ -834,7 +842,7 @@ $("catchbtn").onclick=()=>openCatch(selId&&state.spots.some(s=>s.id===selId)?sel
 $("ccancel").onclick=()=>$("catchdlg").close();
 $("catchform").addEventListener("submit",e=>{e.preventDefault();
   put("catches",{id:uid(),created:Date.now(),spotId:$("cspot").value,date:$("cdate").value,len:+$("clen").value,kg:$("ckg").value===""?null:+$("ckg").value,color:ccolor,lure:$("clure").value.trim(),released:$("crel").checked,notes:$("cnotes").value.trim()});
-  $("catchdlg").close();flash("Catch logged – tight lines!");if(selId)openDetail(selId,true)});
+  $("catchdlg").close();flash("Catch logged – tight lines!")});
 
 /* catch log */
 function renderCatches(){const cs=state.catches.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created);
@@ -846,7 +854,7 @@ function renderCatches(){const cs=state.catches.slice().sort((a,b)=>b.date.local
    return `<tr><td style="white-space:nowrap">${esc(c.date)}</td><td>${esc(nm(c.spotId))}</td><td class="n">${esc(c.len)} cm${c.kg!=null?` · ${esc(c.kg)} kg`:""}</td><td>${c.color==="colored"?"Coloured":"Bright"} · ${c.released?"released":"kept"}${pr.length&&!c.released?`<div class="flag">${esc(pr.join(", "))}</div>`:""}${c.notes?`<div class="hint">${esc(c.notes)}</div>`:""}</td><td>${esc(c.lure)}</td><td><button class="btn ghost" data-dc="${esc(c.id)}" aria-label="Delete catch">✕</button></td></tr>`}).join("")}</tbody></table>`}
 $("catches").addEventListener("click",e=>{const b=e.target.closest("[data-dc]");if(!b)return;const c=state.catches.find(x=>x.id===b.dataset.dc);if(!c)return;del("catches",c.id);flash("Catch deleted",()=>put("catches",c))});
 
-function renderStatus(){const t=today(),ch=[];
+function renderStatus(){const t=today(),ch=[];$("rulesdot").hidden=!closed(t);
   ch.push(closed(t)?'<span class="chip hot">Coloured sea trout protected until 15 Jan</span>':'<span class="chip">No general coloured-fish closure today</span>');
   if(closed(t,{lng:15}))ch.push('<span class="chip">Bornholm closure on (to end Feb)</span>');
   ch.push('<span class="chip">Min. size 40 cm</span>');$("status").innerHTML=ch.join("")}
@@ -871,7 +879,21 @@ $("impgo").onclick=()=>{try{const d=JSON.parse($("impt").value);let n=0;
   for(const k of["spots","catches"])for(const o of d[k]||[])if(o&&typeof o.id==="string"&&!state[k].some(x=>x.id===o.id)){put(k,o);n++}
   $("impmsg").textContent=`Imported ${n} item${n==1?"":"s"}.`}catch(e){$("impmsg").textContent="That doesn't look like data from this page."}};
 
-function render(){const v=visible();renderMap(v);syncZones();renderList(v);renderCatches();renderArrows();renderSea();if(wind!=="auto")renderWind()}
+function render(){const v=visible();renderMap(v);syncZones();renderList(v);renderCatches();renderArrows();renderSea();if(wind!=="auto")renderWind();
+  if(selId&&!$("detailview").hidden)openDetail(selId)}
+
+/* tabs: the map is always underneath; the other tabs are pages laid over it. Leaving the map adds one history step,
+   so the phone's back button returns to the map instead of closing the app. */
+let TAB="map";
+function showTab(t,fromBack){if(t===TAB)return;
+  if(!fromBack){if(TAB==="map")history.pushState({tab:1},"");else if(t==="map"&&history.state?.tab){history.back();return}}
+  TAB=t;for(const b of $("tabbar").children)b.setAttribute("aria-selected",String(b.dataset.tab===t));
+  for(const k of["spots","catches","rules","settings"])$("tab-"+k).hidden=k!==t;
+  if(t!=="map"&&adding)setAdding(false)}
+$("tabbar").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b)showTab(b.dataset.tab)});
+addEventListener("popstate",()=>showTab("map",true));
+const BottomCtl=L.Control.extend({options:{position:"bottomright"},onAdd(){const d=$("mapbottom");L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);return d}});
+new BottomCtl().addTo(map);
 renderStatus();render();
 
 }
