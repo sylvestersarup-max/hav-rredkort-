@@ -119,6 +119,7 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 <body>
 <header class="top">
   <h1>My sea trout coast</h1>
+  <button class="chip hot" id="hdrinst" type="button" hidden style="border:0;cursor:pointer;min-height:40px;font:600 15px Archivo,sans-serif">Install app</button>
   <div class="status" id="status"></div>
 </header>
 
@@ -391,11 +392,13 @@ async function deleteArea(id){const a=AREAS.find(x=>x.id===id);if(!a)return;AREA
   const cache=await caches.open("tiles-v1");for(const t of areaTiles(a.bounds)){const k=tileKey(t);if(!keep.has(k))await cache.delete(k)}
   renderOffline();flash("Offline area removed")}
 let deferredInstall=null;
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;renderOffline()});
-window.addEventListener("appinstalled",()=>{deferredInstall=null;renderOffline()});
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("hdrinst").hidden=false;renderOffline()});
+$("hdrinst").onclick=async()=>{const p=deferredInstall;deferredInstall=null;$("hdrinst").hidden=true;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()};
+window.addEventListener("appinstalled",()=>{deferredInstall=null;$("hdrinst").hidden=true;renderOffline()});
 async function renderOffline(){const el=$("offbody");if(!el)return;
   const est=await navigator.storage?.estimate?.().catch(()=>null),standalone=matchMedia("(display-mode: standalone)").matches;
-  el.innerHTML=`${!standalone&&deferredInstall?`<p style="margin-top:0"><button class="btn pri" id="instbtn" type="button">Install app</button></p>`:""}
+  el.innerHTML=`${standalone?"":deferredInstall?`<p style="margin-top:0"><button class="btn pri" id="instbtn" type="button">Install app</button></p>`:
+    `<p class="alert" style="margin-top:0"><b>Install as an app:</b> open this page in <b>Chrome</b> (if it opened inside another app, use ⋮ → <i>Open in Chrome</i>), then ⋮ → <i>Add to home screen</i> → <i>Install</i>. In Samsung Internet: ☰ → <i>Add page to</i> → <i>Home screen</i>.</p>`}
    <label for="keyin" style="margin-top:0">Datafordeler API key</label><div class="row" style="flex-wrap:nowrap"><input id="keyin" type="password" autocomplete="off"><button class="btn" id="keysave" type="button">Save</button></div>
    <p class="hint">Saved only on this phone. Get a free key at <a href="https://datafordeler.dk/" target="_blank" rel="noopener">datafordeler.dk</a>.</p>
    <h3 style="margin-top:18px">Offline areas</h3>
