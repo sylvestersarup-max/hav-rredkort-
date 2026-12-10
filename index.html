@@ -356,7 +356,7 @@ addEventListener("online",()=>ghSync());
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&Date.now()-ghLast>30000)ghSync()});
 
 /* map */
-const map=L.map("map",{zoomSnap:.25,minZoom:6,maxZoom:19,maxBounds:[[53.6,6.5],[58.4,16.2]],preferCanvas:true}).fitBounds([[54.55,8.0],[57.75,15.2]]);
+const map=L.map("map",{zoomSnap:0,minZoom:6,maxZoom:19,maxBounds:[[53.6,6.5],[58.4,16.2]],preferCanvas:true}).fitBounds([[54.55,8.0],[57.75,15.2]]);
 map.attributionControl.setPrefix("").addAttribution('Coastline © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors');
 L.control.scale({imperial:false,position:"bottomright"}).addTo(map);
 const coarse=LAND.split("|").map(r=>[r.split(" ").map(p=>{const[x,y]=p.split(",");return[y/1000,x/1000]})]);
@@ -399,8 +399,7 @@ const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),sp
   for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$("loading").textContent=`Loading detailed coastline… ${(got/1048576).toFixed(1)} MB`}
   const txt=new TextDecoder().decode(await new Blob(parts).arrayBuffer());
   const polys=JSON.parse(txt).map(rs=>rs.map(f=>{const o=new Array(f.length/2);let x=0,y=0;for(let i=0,j=0;i<f.length;i+=2,j++){x+=f[i];y+=f[i+1];o[j]=[y/1e4,x/1e4]}return o}));
-  map.removeLayer(landLayer);landLayer=L.polygon(polys,{...LAND_STYLE,weight:.8,smoothFactor:1}).addTo(map).bringToBack();
-  setCoast(polys);
+  setCoast(polys);map.removeLayer(landLayer);landLayer=new LandTiles({updateWhenZooming:false,keepBuffer:2}).addTo(map);
   $("loading").remove();
 }catch(e){$("loading").textContent="Detailed coastline unavailable – showing overview map"}})();
 
@@ -446,6 +445,22 @@ function canvasTile(urls,fix,done,onPlain){const cv=document.createElement("canv
     im.src=urls[u]};
   return{cv,load}}
 const NoSeams={_initTile(t){L.TileLayer.prototype._initTile.call(this,t);const s=this.getTileSize();t.style.width=s.x+1+"px";t.style.height=s.y+1+"px"}};
+/* the detailed coastline (about 440,000 points) is drawn as map tiles: each tile is drawn once and zooming just scales
+   pictures, instead of the whole coastline being recalculated after every zoom */
+const LandTiles=L.GridLayer.extend({...NoSeams,createTile(c){const cv=document.createElement("canvas");cv.width=cv.height=512;cv.setAttribute("role","presentation");
+  const g=cv.getContext("2d"),n=2**c.z,s=512*n,ox=c.x*512,oy=c.y*512,w=c.x/n,e=(c.x+1)/n,t=c.y/n,b=(c.y+1)/n;g.beginPath();
+  /* points under 1 px from the last one are skipped, and a run of points that all lie beyond the same edge of the tile is
+     replaced by one straight line there (it never crosses the tile, so the picture is the same) */
+  const out=(x,y)=>(x<-8)|(x>520)<<1|(y<-8)<<2|(y>520)<<3;
+  for(const{m,mb}of COAST){if(mb[0]>e||mb[2]<w||mb[1]>b||mb[3]<t)continue;
+    let px=0,py=0,run=0,hx=0,hy=0,hc=0,held=false;const last=m.length-2;
+    for(let i=0;i<m.length;i+=2){const x=m[i]*s-ox,y=m[i+1]*s-oy,c=out(x,y);
+      if(i&&i<last&&run&c){run&=c;hx=x;hy=y;hc=c;held=true;continue}
+      if(held){g.lineTo(hx,hy);px=hx;py=hy;run=hc;held=false}
+      if(!i)g.moveTo(x,y);else if(i<last&&Math.abs(x-px)<1&&Math.abs(y-py)<1)continue;else g.lineTo(x,y);
+      px=x;py=y;run=c}
+    g.closePath()}
+  g.fillStyle=LAND_STYLE.fillColor;g.fill("evenodd");g.strokeStyle=LAND_STYLE.color;g.lineWidth=1.6;g.stroke();return cv}});
 let ORTHO_CORS=true;
 const PhotoLayer=L.TileLayer.extend({...NoSeams,getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
   createTile(c,done){const t=canvasTile([this.getTileUrl(c)],fillGaps,done,()=>{ORTHO_CORS=false});t.load(ORTHO_CORS);return t.cv}});
@@ -454,9 +469,9 @@ const PhotoLayer=L.TileLayer.extend({...NoSeams,getTileUrl(c){return tileUrl(thi
 const S2Y=["2024","2020"],s2Url=(y,z,x,yy)=>`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${y}_3857/default/g/${z}/${yy}/${x}.jpg`;
 const S2Layer=L.TileLayer.extend({...NoSeams,createTile(c,done){const z=this._getZoomForUrl(),t=canvasTile(S2Y.map(y=>s2Url(y,z,c.x,c.y)),null,done);t.load(true);return t.cv}});
 /* the satellite picture is the base of the map, so it keeps a wide margin of tiles and loads while you pan */
-const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:4,updateWhenIdle:false,
+const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:4,updateWhenIdle:false,updateWhenZooming:false,
   attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'}).addTo(map);
-const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:PHOTO_MIN,attribution:ORTHO_ATTR,keepBuffer:1});
+const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:PHOTO_MIN,attribution:ORTHO_ATTR,keepBuffer:1,updateWhenZooming:false});
 let tileErrs=0;photo.on("tileerror",()=>{if(++tileErrs===12)noteUpdate()});photo.on("tileload",()=>{if(tileErrs){tileErrs=0;noteUpdate()}});
 /* layer menu (top right): wind, sea current, water temperature and protection zones can be switched on and off */
 /* sea current arrows are purple double chevrons, so they can't be mistaken for the thin white–red wind arrows */
@@ -764,7 +779,11 @@ function renderWind(){const n=$("wsnote");if(wind==="auto")return;if(ws==null){n
    Side wind from the casting-arm side blows the line towards you – the hard and risky case for a fly caster. */
 let COAST=null,HAND="right";const FACE=new Map();
 try{if(localStorage.getItem(LS+"-hand")==="left")HAND="left"}catch(e){}
-function setCoast(polys){COAST=polys.flat().map(p=>{let s=90,w=180,n=-90,e=-180;for(const[a,b]of p){if(a<s)s=a;if(a>n)n=a;if(b<w)w=b;if(b>e)e=b}return{p,b:[s,w,n,e]}});FACE.clear();render()}
+/* each ring keeps its lat/lng points with their box (for the land test) and a copy in 0–1 web-map units (for LandTiles) */
+const mx=ln=>(ln+180)/360,my=la=>(1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2;
+function setCoast(polys){COAST=polys.flat().map(p=>{let s=90,w=180,n=-90,e=-180;const m=new Float64Array(p.length*2);
+  p.forEach(([a,b],i)=>{if(a<s)s=a;if(a>n)n=a;if(b<w)w=b;if(b>e)e=b;m[2*i]=mx(b);m[2*i+1]=my(a)});
+  return{p,b:[s,w,n,e],m,mb:[mx(w),my(n),mx(e),my(s)]}});FACE.clear();render()}
 function onLand(la,ln){let inside=false;
   for(const{p,b}of COAST){if(la<b[0]||la>b[2]||ln<b[1]||ln>b[3])continue;
     for(let i=0,j=p.length-1;i<p.length;j=i++){const[ai,bi]=p[i],[aj,bj]=p[j];if((ai>la)!==(aj>la)&&ln<(bj-bi)*(la-ai)/(aj-ai)+bi)inside=!inside}}
