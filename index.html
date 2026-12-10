@@ -422,12 +422,13 @@ function clearWhite(g){const d=g.getImageData(0,0,256,256),a=d.data;let w=0,k=0;
     if(doW&&mx-mn<16&&mn>=226)al=mn>=246?0:Math.round((246-mn)/20*255);
     if(doK&&mx<44)al=Math.min(al,mx<=20?0:Math.round((mx-20)/24*255));
     if(al<255)a[i+3]=al}
-  /* the light seam along the edge of a gap: pale pixels touching a see-through pixel (2 rounds) are cleared too */
-  for(let pass=0;pass<2;pass++){const kill=[];
-    for(let y=0;y<256;y++)for(let x=0;x<256;x++){const i=(y*256+x)*4;if(a[i+3]<255)continue;
-      const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b);if(mn<140||Math.max(r,G,b)-mn>60)continue;
-      if((x>0&&a[i-1]===0)||(x<255&&a[i+7]===0)||(y>0&&a[i-1021]===0)||(y<255&&a[i+1027]===0))kill.push(i)}
-    for(const i of kill)a[i+3]=0}
+  /* the light seam along the edge of a gap: pale pixels next to a (partly) see-through pixel are cleared, 4 pixels deep */
+  for(let i=0;i<a.length;i+=4)if(a[i+3]<255&&Math.min(a[i],a[i+1],a[i+2])>=90)a[i+3]=0;
+  for(let pass=0;pass<4;pass++){const kill=[];
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){const i=(y*256+x)*4;if(a[i+3]===0)continue;
+      const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b),mx=Math.max(r,G,b);if(mx<110||mn<70||mx-mn>90)continue;
+      if((x>0&&a[i-1]<128)||(x<255&&a[i+7]<128)||(y>0&&a[i-1021]<128)||(y<255&&a[i+1027]<128))kill.push(i)}
+    if(!kill.length)break;for(const i of kill)a[i+3]=0}
   g.putImageData(d,0,0)}
 const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
   createTile(c,done){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
