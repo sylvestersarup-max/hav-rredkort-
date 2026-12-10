@@ -398,7 +398,9 @@ window.addEventListener("appinstalled",()=>{deferredInstall=null;$("hdrinst").hi
 async function renderOffline(){const el=$("offbody");if(!el)return;
   const est=await navigator.storage?.estimate?.().catch(()=>null),standalone=matchMedia("(display-mode: standalone)").matches;
   el.innerHTML=`${standalone?"":deferredInstall?`<p style="margin-top:0"><button class="btn pri" id="instbtn" type="button">Install app</button></p>`:
-    `<p class="alert" style="margin-top:0"><b>Install as an app:</b> open this page in <b>Chrome</b> (if it opened inside another app, use ⋮ → <i>Open in Chrome</i>), then ⋮ → <i>Add to home screen</i> → <i>Install</i>. In Samsung Internet: ☰ → <i>Add page to</i> → <i>Home screen</i>.</p>`}
+    (/Firefox\//.test(navigator.userAgent)?
+    `<p class="alert" style="margin-top:0"><b>Install in Firefox:</b> tap ⋮ (the menu, top or bottom right) → <i>Install</i>, or <i>Add to Home screen</i> (in newer Firefox it can be under ⋮ → <i>More</i>). Then tap <i>Add automatically</i> or drag the icon to your home screen. If nothing appears on the home screen: Android <i>Settings → Apps → Firefox</i> and allow it to add home screen shortcuts.</p>`:
+    `<p class="alert" style="margin-top:0"><b>Install as an app:</b> in <b>Chrome</b>: ⋮ → <i>Add to home screen</i> → <i>Install</i> (if the page opened inside another app, first use ⋮ → <i>Open in Chrome</i>). In <b>Firefox</b>: ⋮ → <i>Install</i> or <i>Add to Home screen</i>. In <b>Samsung Internet</b>: ☰ → <i>Add page to</i> → <i>Home screen</i>.</p>`)}
    <label for="keyin" style="margin-top:0">Datafordeler API key</label><div class="row" style="flex-wrap:nowrap"><input id="keyin" type="password" autocomplete="off"><button class="btn" id="keysave" type="button">Save</button></div>
    <p class="hint">Saved only on this phone. Get a free key at <a href="https://datafordeler.dk/" target="_blank" rel="noopener">datafordeler.dk</a>.</p>
    <h3 style="margin-top:18px">Offline areas</h3>
