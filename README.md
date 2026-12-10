@@ -1,0 +1,17 @@
+# Havørredkort
+
+A sea trout map of the Danish coast for the phone: detailed coastline drawn like a nautical chart,
+aerial photos (GeoDanmark spring orthophoto via Datafordeler), live DMI wind arrows (Open-Meteo),
+your position (GPS), fishing spots, a catch log with minimum-size and closed-season checks, and
+areas saved for offline use on the beach.
+
+## Install on Android
+1. Open the GitHub Pages address of this repository in Chrome.
+2. Tap **Install app** (or Chrome menu → *Add to home screen* / *Install app*).
+3. In the app, under **Aerial photos & offline**, paste your Datafordeler API key. It is stored only on the phone.
+
+## Data and privacy
+- No API key, spots or catches are stored in this repository. Spots and catches live in the phone's browser storage;
+  use **Copy all data** for backups and **Import** to move them between devices.
+- Coastline © OpenStreetMap contributors (ODbL). Aerial photos: GeoDanmark / Klimadatastyrelsen via Datafordeler.
+  Wind: Open-Meteo, DMI HARMONIE model. Map library: Leaflet (BSD-2-Clause, see `vendor/LEAFLET-LICENSE`).
