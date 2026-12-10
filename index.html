@@ -433,9 +433,18 @@ const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomF
     load(ORTHO_CORS);return cv}});
 /* low-res background under the photos: Sentinel-2 cloudless (about 10 m pixels) by EOX, CC BY-NC-SA 4.0; 2020 if a 2024 tile is missing */
 const S2Y=["2024","2020"],s2Url=(y,z,x,yy)=>`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${y}_3857/default/g/${z}/${yy}/${x}.jpg`;
-const S2Layer=L.TileLayer.extend({createTile(c,done){const im=document.createElement("img"),z=this._getZoomForUrl();let i=0;
-  im.alt="";im.setAttribute("role","presentation");im.onload=()=>done(null,im);
-  im.onerror=e=>{if(++i<S2Y.length)im.src=s2Url(S2Y[i],z,c.x,c.y);else done(e,im)};im.src=s2Url(S2Y[0],z,c.x,c.y);return im}});
+/* Sentinel-2 cloudless shows water almost black. Dark water pixels are recoloured to the chart sea colour
+   (keeping a little of the texture), so gaps in the aerial photo look like sea instead of black blocks. */
+function tintWater(g){const d=g.getImageData(0,0,256,256),a=d.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mx=Math.max(r,G,b);if(mx>=44||r>G+6||r>b+6)continue;
+    const w=mx<=26?1:(44-mx)/18,f=.78+mx/50;a[i]=r*(1-w)+47*f*w;a[i+1]=G*(1-w)+119*f*w;a[i+2]=b*(1-w)+135*f*w}
+  g.putImageData(d,0,0)}
+const S2Layer=L.TileLayer.extend({createTile(c,done){const cv=document.createElement("canvas"),z=this._getZoomForUrl();cv.width=cv.height=256;cv.setAttribute("role","presentation");
+  let i=0;const load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
+    im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);if(cors)try{tintWater(g)}catch(e){}done(null,cv)};
+    im.onerror=e=>{if(cors)return load(false);i++;if(i<S2Y.length)load(true);else done(e,cv)};
+    im.src=s2Url(S2Y[i],z,c.x,c.y)};
+  load(true);return cv}});
 const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:1,
   attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'});
 const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:6,attribution:ORTHO_ATTR,keepBuffer:1});
