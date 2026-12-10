@@ -409,12 +409,15 @@ const tileUrl=(z,x,y)=>`${WMTS}${z}/${y}/${x}.jpg?apikey=${encodeURIComponent(KE
 const ORTHO_ATTR='Aerial photo: GeoDanmark spring orthophoto, Klimadatastyrelsen, via <a href="https://datafordeler.dk/" target="_blank" rel="noopener">Datafordeler</a> (<a href="https://www.sdfe.dk/Media/638052180760639799/Vilk%C3%A5r%20for%20brug%20af%20frie%20geografiske%20data,%20opdateret%20november%202022.pdf" target="_blank" rel="noopener">terms</a>)';
 const PHOTO_MIN=12; // the aerial photo shows from this zoom; further out the map is Sentinel-2 only
 /* Datafordeler fills water outside the photo flight with white. In a tile with a white patch (150+ pure-white pixels):
-   1. the white and near-white is made see-through, so the Sentinel-2 picture underneath shows;
-   2. the light seam along the edge of that gap is cleared too, up to 4 px deep;
-   3. the photo fades out over the 6 px next to the gap, and its water colour there is remembered (learnSea) so the
-      Sentinel-2 fill is tinted to match (tintWater).
+   1. the white and near-white, and the light seam along its edge (up to 4 px deep), are found;
+   2. that gap is painted in the photo's own water colour, measured next to the gap and averaged over the tiles seen
+      (kept on the phone so it is right from the start next time);
+   3. the photo blends into that colour over the 6 px next to the gap, so there is no hard edge.
+   Only the photo's gaps are painted; the Sentinel-2 picture below is never recoloured.
    If the tile server ever stops allowing CORS, tiles are shown as they come. */
-function clearGaps(g){const d=g.getImageData(0,0,256,256),a=d.data,N=65536,lo=new Uint8Array(N),hi=new Uint8Array(N);let white=0;
+let SEA_RGB=[4,49,66];try{const v=JSON.parse(localStorage.getItem(LS+"-seargb"));if(Array.isArray(v)&&v.length===3)SEA_RGB=v}catch(e){}
+function learnSea(r,g,b){SEA_RGB=SEA_RGB.map((v,k)=>v*.8+[r,g,b][k]*.2);try{localStorage.setItem(LS+"-seargb",JSON.stringify(SEA_RGB.map(Math.round)))}catch(e){}}
+function fillGaps(g){const d=g.getImageData(0,0,256,256),a=d.data,N=65536,lo=new Uint8Array(N),hi=new Uint8Array(N);let white=0;
   for(let j=0,i=0;j<N;j++,i+=4){const r=a[i],G=a[i+1],b=a[i+2];lo[j]=Math.min(r,G,b);hi[j]=Math.max(r,G,b);if(lo[j]>=248)white++}
   if(white<150)return;
   const dist=new Uint8Array(N).fill(255); // 0 = gap, 1–6 = pixels from the gap, 255 = further away
@@ -425,48 +428,32 @@ function clearGaps(g){const d=g.getImageData(0,0,256,256),a=d.data,N=65536,lo=ne
     if(!seam.length)break;for(const j of seam)dist[j]=0}
   for(let n=1;n<=6;n++)for(let y=0,j=0;y<256;y++)for(let x=0;x<256;x++,j++)if(dist[j]===255&&touches(j,x,y,n-1))dist[j]=n;
   let sr=0,sg=0,sb=0,c=0;
-  for(let j=0,i=3;j<N;j++,i+=4){const n=dist[j];if(n===255)continue;a[i]=Math.round(255*n/7);
-    if(n&&hi[j]<110){const r=a[i-3],G=a[i-2],b=a[i-1];if(b>r+10&&G>r){sr+=r;sg+=G;sb+=b;c++}}}
+  for(let j=0,i=0;j<N;j++,i+=4){const n=dist[j];if(n<1||n>6||hi[j]>=110)continue;const r=a[i],G=a[i+1],b=a[i+2];if(b>r+10&&G>r){sr+=r;sg+=G;sb+=b;c++}}
   if(c>150)learnSea(sr/c,sg/c,sb/c);
+  for(let j=0,i=0;j<N;j++,i+=4){const n=dist[j];if(n===255)continue;const t=n/7;
+    for(let k=0;k<3;k++)a[i+k]=a[i+k]*t+SEA_RGB[k]*(1-t)}
   g.putImageData(d,0,0)}
-/* draws a tile image into a canvas, tries CORS first so the pixels can be edited by fix(), and falls back to the
-   plain image if CORS fails; urls are tried in turn (Sentinel-2: 2024, then 2020). The CORS image is kept on the
-   canvas (cv._im) so a tile can be redrawn in place. */
+/* draws a tile image into a canvas, tries CORS first so the pixels can be read (fix() edits them, and saved areas
+   are stored the same way), and falls back to the plain image if CORS fails; urls are tried in turn
+   (Sentinel-2: 2024, then 2020). Tiles are drawn 1 px larger so no hairline shows between them at in-between zooms. */
 function canvasTile(urls,fix,done,onPlain){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
   let u=0;const load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
-    im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);
-      if(cors){cv._im=im;try{fix(g)}catch(e){}}else onPlain?.();done(null,cv)};
+    im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:!!fix});g.drawImage(im,0,0,256,256);
+      if(!cors)onPlain?.();else if(fix)try{fix(g)}catch(e){}done(null,cv)};
     im.onerror=e=>{if(cors)return load(false);if(++u<urls.length)load(true);else done(e,cv)};
     im.src=urls[u]};
   return{cv,load}}
+const NoSeams={_initTile(t){L.TileLayer.prototype._initTile.call(this,t);const s=this.getTileSize();t.style.width=s.x+1+"px";t.style.height=s.y+1+"px"}};
 let ORTHO_CORS=true;
-const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
-  createTile(c,done){const t=canvasTile([this.getTileUrl(c)],clearGaps,done,()=>{ORTHO_CORS=false});t.load(ORTHO_CORS);return t.cv}});
-/* low-res picture: Sentinel-2 cloudless (about 10 m pixels) by EOX, CC BY-NC-SA 4.0; 2020 if a 2024 tile is missing.
-   It is the whole map below PHOTO_MIN and fills the gaps in the aerial photo above it. */
+const PhotoLayer=L.TileLayer.extend({...NoSeams,getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
+  createTile(c,done){const t=canvasTile([this.getTileUrl(c)],fillGaps,done,()=>{ORTHO_CORS=false});t.load(ORTHO_CORS);return t.cv}});
+/* low-res picture in its natural colours: Sentinel-2 cloudless (about 10 m pixels) by EOX, CC BY-NC-SA 4.0; 2020 if a
+   2024 tile is missing. It is the whole map below PHOTO_MIN and shows wherever an aerial photo tile hasn't loaded. */
 const S2Y=["2024","2020"],s2Url=(y,z,x,yy)=>`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${y}_3857/default/g/${z}/${yy}/${x}.jpg`;
-/* Sentinel-2 cloudless shows water almost black. From PHOTO_MIN, where it shows through the photo gaps, dark water pixels
-   are recoloured to the photo's own water colour (keeping a little of the texture), so the gaps look like sea. */
-let SEA_RGB=[4,49,66],tintTimer=0;try{const v=JSON.parse(localStorage.getItem(LS+"-seargb"));if(Array.isArray(v)&&v.length===3)SEA_RGB=v}catch(e){}
-let seaDrawn=SEA_RGB.slice();
-function learnSea(r,g,b){SEA_RGB=SEA_RGB.map((v,k)=>v*.8+[r,g,b][k]*.2);
-  if(Math.max(...SEA_RGB.map((v,k)=>Math.abs(v-seaDrawn[k])))>4){clearTimeout(tintTimer);tintTimer=setTimeout(()=>{seaDrawn=SEA_RGB.slice();
-    try{localStorage.setItem(LS+"-seargb",JSON.stringify(SEA_RGB.map(Math.round)))}catch(e){}retint()},1500)}}
-/* a new water colour is painted into the tiles already on screen, in place: redrawing the whole layer would blank it
-   and leave the plain fallback map showing until every tile had loaded again */
-const s2Shown=new Map(); // tile canvas -> its x/y/zoom
-function retint(){for(const[cv,c]of s2Shown){if(c.z<PHOTO_MIN||!cv._im)continue;const g=cv.getContext("2d",{willReadFrequently:true});
-  g.drawImage(cv._im,0,0,256,256);try{tintWater(g)}catch(e){}}}
-function tintWater(g){const[sr,sg,sb]=seaDrawn;const d=g.getImageData(0,0,256,256),a=d.data;
-  for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mx=Math.max(r,G,b);if(mx>=44||r>G+6||r>b+6)continue;
-    const w=mx<=26?1:(44-mx)/18,f=.9+mx/130;a[i]=r*(1-w)+sr*f*w;a[i+1]=G*(1-w)+sg*f*w;a[i+2]=b*(1-w)+sb*f*w}
-  g.putImageData(d,0,0)}
-const S2Layer=L.TileLayer.extend({createTile(c,done){const z=this._getZoomForUrl(),
-    t=canvasTile(S2Y.map(y=>s2Url(y,z,c.x,c.y)),g=>{if(z>=PHOTO_MIN)tintWater(g)},done);t.load(true);return t.cv}});
+const S2Layer=L.TileLayer.extend({...NoSeams,createTile(c,done){const z=this._getZoomForUrl(),t=canvasTile(S2Y.map(y=>s2Url(y,z,c.x,c.y)),null,done);t.load(true);return t.cv}});
 /* the satellite picture is the base of the map, so it keeps a wide margin of tiles and loads while you pan */
 const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:4,updateWhenIdle:false,
-  attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'}).addTo(map)
-  .on("tileload",e=>s2Shown.set(e.tile,e.coords)).on("tileunload",e=>s2Shown.delete(e.tile));
+  attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'}).addTo(map);
 const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:PHOTO_MIN,attribution:ORTHO_ATTR,keepBuffer:1});
 let tileErrs=0;photo.on("tileerror",()=>{if(++tileErrs===12)noteUpdate()});photo.on("tileload",()=>{if(tileErrs){tileErrs=0;noteUpdate()}});
 /* layer menu (top right): wind, sea current, water temperature and protection zones can be switched on and off */
