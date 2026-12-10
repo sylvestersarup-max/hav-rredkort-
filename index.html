@@ -85,7 +85,6 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:2000;max-width:92vw}
 .toast button{background:none;border:0;color:var(--acc);font-weight:700;cursor:pointer;min-height:36px}
 .pin{width:20px;height:20px;border-radius:50%;background:var(--c);border:2.5px solid #0f1c1a;box-shadow:0 1px 4px #0007;transition:transform .15s}
-.pin.ex{border-style:dashed}
 .pin.match{outline:4px solid #ffd34d;outline-offset:2px}
 .pin.sel{transform:scale(1.35)}
 .addbar{position:absolute;z-index:1000;top:10px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 8px 8px 14px;display:none;gap:10px;align-items:center;font-size:15px;white-space:nowrap}
@@ -147,7 +146,6 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
         <div class="filters" id="regions" role="group" aria-label="Region"></div>
         <div class="filters" role="group" aria-label="Show">
           <button class="f" id="fwind" aria-pressed="false" type="button">Fits today's wind</button>
-          <button class="f" id="fmine" aria-pressed="false" type="button">Only my spots</button>
         </div>
       </div>
       <div class="pad">
@@ -270,18 +268,6 @@ const ANG={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
 const TYPES={point:["Point / odde","#e2632b"],cliff:["Cliff / klint","#d6a91f"],reef:["Reef / rev","#d94c7a"],bay:["Beach / bay","#5bb6c9"],fjord:["Fjord","#7fbf6a"],mouth:["Stream mouth (zone)","#ff3b3b"]};
 const REGIONS=["Nordjylland","Østjylland","Sydjylland","Vestkysten","Fyn & øer","Sjælland","Lolland-Falster-Møn","Bornholm"];
 function guessRegion(la,ln){if(ln>14.4)return"Bornholm";if(la<55.1&&ln>10.95)return"Lolland-Falster-Møn";if(ln>=10.95)return"Sjælland";if(ln>=9.85&&la<55.7)return"Fyn & øer";if(ln<8.65)return"Vestkysten";if(la>=56.55)return"Nordjylland";if(la>=55.62)return"Østjylland";return"Sydjylland"}
-const ONSHORE="Wind directions are a starting guess (onshore/side wind for this coast) — adjust them to your own experience.";
-const EX=[
- {id:"ex1",name:"Gniben, Sjællands Odde",lat:55.9831,lng:11.2895,type:"point",bottom:"Stones & kelp",winds:["N","NE","NW","W"],notes:"Exposed tip with strong current."},
- {id:"ex2",name:"Hasmark Strand",lat:55.56,lng:10.47,type:"bay",bottom:"Mixed (stones, kelp, sand)",winds:["N","NW","NE"],notes:"North Funen coast."},
- {id:"ex3",name:"Fyns Hoved",lat:55.6176,lng:10.6085,type:"point",bottom:"Stones & kelp",winds:["N","NE","E"],notes:"Headland, north-east Funen."},
- {id:"ex4",name:"Strib, Lillebælt",lat:55.5435,lng:9.7705,type:"point",bottom:"Mixed (stones, kelp, sand)",winds:["N","NW","W"],notes:"Current through the belt."},
- {id:"ex5",name:"Helgenæs",lat:56.1022,lng:10.5399,type:"point",bottom:"Mixed (stones, kelp, sand)",winds:["S","SW","SE"],notes:"Djursland. Kalø and Ebeltoft Vig have local rules – check them."},
- {id:"ex6",name:"Stevns Klint",lat:55.275,lng:12.44,type:"cliff",bottom:"Clay / chalk cliff",winds:["E","NE","SE"],notes:"Chalk cliff coast, east Zealand."},
- {id:"ex7",name:"Knudshoved Odde",lat:55.0255,lng:11.828,type:"point",bottom:"Mixed (stones, kelp, sand)",winds:["S","SW","W"],notes:"South Zealand peninsula."},
- {id:"ex8",name:"Møns Klint",lat:54.9726,lng:12.5502,type:"cliff",bottom:"Clay / chalk cliff",winds:["E","NE","SE"],notes:"Steep stairs down to the beach."},
- {id:"ex9",name:"Hammeren, Bornholm",lat:55.2784,lng:14.7573,type:"point",bottom:"Stones & kelp",winds:["N","NW","W"],notes:"Granite coast. Bornholm's longer coloured-fish closure applies."}
-].map(s=>({...s,example:true,region:guessRegion(s.lat,s.lng)}));
 const PLACES=[["Jylland",56.25,9.2],["Fyn",55.3,10.3],["Sjælland",55.5,11.75],["Lolland",54.78,11.3],["Bornholm",55.02,14.9],["Sverige",56.3,13.6],["Tyskland",54.45,9.9],["Kattegat",56.6,11.4,1],["Østersøen",54.65,13.4,1],["Nordsøen",56.3,7.6,1],["Skagerrak",57.85,9.0,1],["Lillebælt",55.2,9.68,1],["Storebælt",55.45,10.97,1],["Øresund",55.82,12.68,1]];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -292,7 +278,7 @@ const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LS="seatrout-map-v1";
 let state={spots:[],catches:[]};
 let wind="auto",ws=null,adding=false,editing=null,selId=null,spotWinds=[];
-let F={q:"",region:null,wind:false,mine:false};
+let F={q:"",region:null,wind:false};
 let WIND=null,wIdx=0;
 /* map layer menu: which layers are on, and whether the menu is open */
 let LAY={arrows:true,zones:true,current:false,temp:false,open:false};
@@ -533,7 +519,7 @@ async function saveArea(){if(!KEY)return flash("Add your Datafordeler key first"
   const b=map.getBounds(),bb=[[+b.getSouth().toFixed(5),+b.getWest().toFixed(5)],[+b.getNorth().toFixed(5),+b.getEast().toFixed(5)]],tiles=areaTiles(bb);
   if(tiles.length>40000)return flash("That area is too big – zoom in a bit");
   navigator.storage?.persist?.().catch(()=>{});
-  const c=map.getCenter(),near=allSpots().map(s=>[s,map.distance(c,[s.lat,s.lng])]).sort((a,b)=>a[1]-b[1])[0];
+  const c=map.getCenter(),near=state.spots.map(s=>[s,map.distance(c,[s.lat,s.lng])]).sort((a,b)=>a[1]-b[1])[0];
   const area={id:uid(),name:near&&near[1]<15000?"Around "+near[0].name:`Area at ${c.lat.toFixed(3)}° N, ${c.lng.toFixed(3)}° E`,bounds:bb,tiles:tiles.length,bytes:0,date:today(),done:false};
   AREAS.push(area);saveAreas();DL={area,left:tiles.length,ok:0,fail:0,stop:false};renderOffline();
   const cache=await caches.open("tiles-v1");let i=0;
@@ -599,16 +585,15 @@ function windAt(la,ln){if(!WIND)return null;let bi=-1,bd=1e9;const k=Math.cos(la
 const auto=()=>wind==="auto"&&!!WIND;
 function spotWind(s){if(auto()){const w=windAt(s.lat,s.lng);return w?sector(w.d):null}return wind==="auto"?null:wind}
 const fits=s=>{const w=spotWind(s);return !!w&&!!s.winds?.includes(w)};
-function allSpots(){return[...EX.filter(e=>!state.spots.some(s=>s.from===e.id)),...state.spots]}
 function visible(){const q=F.q.trim().toLowerCase();
-  return allSpots().filter(s=>(!F.mine||!s.example)&&(!F.region||regionOf(s)===F.region)&&(!F.wind||fits(s))&&
+  return state.spots.filter(s=>(!F.region||regionOf(s)===F.region)&&(!F.wind||fits(s))&&
    (!q||[s.name,s.notes,s.wade,s.park,regionOf(s),TYPES[s.type]?.[0]].join(" ").toLowerCase().includes(q)))}
 
 function renderMap(vis){
   spotLayer.clearLayers();zoneLayer.clearLayers();
   for(const s of vis){const col=TYPES[s.type]?.[1]||"#e2632b";
     if(s.type==="mouth"&&LAY.zones)L.circle([s.lat,s.lng],{radius:500,color:"#ff3b3b",weight:2,dashArray:"6 5",fillOpacity:.12,interactive:false,pane:"zones"}).addTo(zoneLayer);
-    const m=L.marker([s.lat,s.lng],{icon:L.divIcon({className:"",html:`<div class="pin${s.example?" ex":""}${fits(s)?" match":""}${s.id===selId?" sel":""}" style="--c:${col}"></div>`,iconSize:[20,20],iconAnchor:[10,10]}),title:s.name,keyboard:true,riseOnHover:true});
+    const m=L.marker([s.lat,s.lng],{icon:L.divIcon({className:"",html:`<div class="pin${fits(s)?" match":""}${s.id===selId?" sel":""}" style="--c:${col}"></div>`,iconSize:[20,20],iconAnchor:[10,10]}),title:s.name,keyboard:true,riseOnHover:true});
     m.bindTooltip(esc(s.name),{direction:"top",offset:[0,-10]});m.on("click",()=>openDetail(s.id,true));m.addTo(spotLayer)}
 }
 map.on("click",e=>{if(!adding)return;setAdding(false);openSpot(null,e.latlng)});
@@ -622,7 +607,7 @@ $("regions").innerHTML=REGIONS.map(r=>`<button class="f" type="button" aria-pres
 $("regions").addEventListener("click",e=>{const b=e.target.closest("[data-r]");if(!b)return;F.region=F.region===b.dataset.r?null:b.dataset.r;
   $("regions").querySelectorAll("[data-r]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.r===F.region)));render();
   const v=visible();if(v.length)map.flyToBounds(L.latLngBounds(v.map(s=>[s.lat,s.lng])).pad(.4),{maxZoom:10,duration:RM?0:.7})});
-for(const[k,id]of[["wind","fwind"],["mine","fmine"]])$(id).onclick=()=>{F[k]=!F[k];$(id).setAttribute("aria-pressed",String(F[k]));render()};
+$("fwind").onclick=()=>{F.wind=!F.wind;$("fwind").setAttribute("aria-pressed",String(F.wind));render()};
 $("q").addEventListener("input",e=>{F.q=e.target.value;render()});
 
 /* wind */
@@ -763,8 +748,8 @@ function renderList(vis){
   $("count").textContent=`${sp.length} spot${sp.length==1?"":"s"}`+(auto()?` · ${sp.filter(fits).length} fit the forecast wind`:wind&&wind!=="auto"?` · ${sp.filter(fits).length} fit ${wind}`:"");
   $("list").innerHTML=sp.length?sp.map(s=>{const n=state.catches.filter(c=>c.spotId===s.id).length;
     return `<button class="spot" type="button" data-id="${esc(s.id)}"><span class="dot" style="--c:${TYPES[s.type]?.[1]}"></span><span><b>${esc(s.name)}</b>
-    <small>${esc(regionOf(s))} · ${esc(TYPES[s.type]?.[0]||"")}${s.example?" · example":""}${n?` · ${n} fish`:""}</small>${fits(s)?`<span class="good">✓ fits the ${esc(spotWind(s))} wind</span>`:""}</span></button>`}).join(""):
-   `<p class="pad hint">${allSpots().length?"No spots match these filters.":"No spots yet. Press “+ Add spot”, then click where you fish."}</p>`}
+    <small>${esc(regionOf(s))} · ${esc(TYPES[s.type]?.[0]||"")}${n?` · ${n} fish`:""}</small>${fits(s)?`<span class="good">✓ fits the ${esc(spotWind(s))} wind</span>`:""}</span></button>`}).join(""):
+   `<p class="pad hint">${state.spots.length?"No spots match these filters.":"No spots yet. Press “+ Add spot”, then click where you fish."}</p>`}
 $("list").addEventListener("click",e=>{const b=e.target.closest(".spot");if(b)openDetail(b.dataset.id,false)});
 
 /* wind rose */
@@ -775,7 +760,7 @@ function rose(winds){const c=60,r=44;
   return `<svg class="rose" viewBox="0 0 120 120" role="img" aria-label="Good winds: ${esc(winds?.join(", ")||"none set")}"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--line)"/>${pet}<circle cx="${c}" cy="${c}" r="4" fill="var(--ink)"/></svg>`}
 
 /* detail */
-function openDetail(id,fromMap){const s=allSpots().find(x=>x.id===id);if(!s)return closeDetail();selId=id;
+function openDetail(id,fromMap){const s=state.spots.find(x=>x.id===id);if(!s)return closeDetail();selId=id;
   const cs=state.catches.filter(c=>c.spotId===id).sort((a,b)=>b.date.localeCompare(a.date));const best=cs.reduce((m,c)=>Math.max(m,+c.len||0),0);
   const shut=closed(today(),s);const dir=`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`;
   $("detailview").innerHTML=`<div class="detail">
@@ -788,15 +773,14 @@ function openDetail(id,fromMap){const s=allSpots().find(x=>x.id===id);if(!s)retu
    <dl class="facts"><dt>Bottom</dt><dd>${esc(s.bottom||"—")}</dd><dt>Good winds</dt><dd>${esc(s.winds?.join(", ")||"not set")}</dd>
    ${s.wade?`<dt>Wading</dt><dd>${esc(s.wade)}</dd>`:""}${s.park?`<dt>Parking</dt><dd>${esc(s.park)}</dd>`:""}
    <dt>Position</dt><dd>${(+s.lat).toFixed(4)}° N, ${(+s.lng).toFixed(4)}° E</dd></dl>
-   ${s.notes?`<p>${esc(s.notes)}</p>`:""}${s.example?`<p class="hint">Example spot – position approximate. ${ONSHORE}</p>`:""}
-   <div class="row" style="margin:14px 0">${s.example?`<button class="btn pri" type="button" id="dsave">Save as my spot</button>`:`<button class="btn pri" type="button" id="dlog">Log catch here</button><button class="btn" type="button" id="dedit">Edit</button>`}
+   ${s.notes?`<p>${esc(s.notes)}</p>`:""}
+   <div class="row" style="margin:14px 0"><button class="btn pri" type="button" id="dlog">Log catch here</button><button class="btn" type="button" id="dedit">Edit</button>
    <button class="btn" type="button" id="dphoto">Aerial photo</button><a class="btn" href="${esc(dir)}" target="_blank" rel="noopener">Directions ↗</a></div>
 
-   ${s.example?"":`<h3 style="margin-top:18px">Catches here</h3>${cs.length?`<p class="hint">${cs.length} fish · best ${best} cm</p><table><tbody>${cs.slice(0,8).map(c=>`<tr><td style="white-space:nowrap">${esc(c.date)}</td><td class="n">${esc(c.len)} cm</td><td>${c.color==="colored"?"Coloured":"Bright"}, ${c.released?"released":"kept"}</td><td>${esc(c.lure)}</td></tr>`).join("")}</tbody></table>`:`<p class="hint">No fish logged here yet.</p>`}`}
+   <h3 style="margin-top:18px">Catches here</h3>${cs.length?`<p class="hint">${cs.length} fish · best ${best} cm</p><table><tbody>${cs.slice(0,8).map(c=>`<tr><td style="white-space:nowrap">${esc(c.date)}</td><td class="n">${esc(c.len)} cm</td><td>${c.color==="colored"?"Coloured":"Bright"}, ${c.released?"released":"kept"}</td><td>${esc(c.lure)}</td></tr>`).join("")}</tbody></table>`:`<p class="hint">No fish logged here yet.</p>`}
   </div>`;
   $("listview").style.display="none";$("detailview").hidden=false;$("detailview").scrollTop=0;
   $("back").onclick=closeDetail;
-  if($("dsave"))$("dsave").onclick=()=>{const{example,...rest}=s;const n={...rest,id:uid(),from:s.id,created:Date.now()};put("spots",n);openDetail(n.id,true);flash("Saved to your spots")};
   if($("dlog"))$("dlog").onclick=()=>openCatch(s.id);
   if($("dedit"))$("dedit").onclick=()=>openSpot(s);
   if($("dphoto"))$("dphoto").onclick=()=>{map.flyTo([s.lat,s.lng],Math.max(map.getZoom(),15.5),{duration:RM?0:.8});if(innerWidth<900)$("map").scrollIntoView({behavior:RM?"auto":"smooth"})};
@@ -841,7 +825,7 @@ function catchProblems(c,sp){const p=[];if(+c.len&&+c.len<40)p.push("Under the 4
 function checkCatch(){const sp=state.spots.find(s=>s.id===$("cspot").value);const p=catchProblems({len:$("clen").value,color:ccolor,date:$("cdate").value},sp);
   $("cwarn").textContent=p.length?p.join(" · ")+" — this fish must be released.":"";if(p.length)$("crel").checked=true}
 ["clen","cdate","cspot"].forEach(i=>$(i).addEventListener("input",checkCatch));
-function openCatch(spotId){if(!state.spots.length){flash("Save a spot first – open an example and press “Save as my spot”, or add your own");return}
+function openCatch(spotId){if(!state.spots.length){flash("Add a spot first – press “+ Add spot”");return}
   $("cspot").innerHTML=state.spots.slice().sort((a,b)=>a.name.localeCompare(b.name,"da")).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
   if(spotId)$("cspot").value=spotId;$("cdate").value=today();for(const i of["clen","ckg","clure","cnotes"])$(i).value="";$("crel").checked=true;
   ccolor="bright";$("ccolor").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.v==="bright")));
