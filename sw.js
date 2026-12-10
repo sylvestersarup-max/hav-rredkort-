@@ -1,11 +1,12 @@
 /* Havørredkort service worker: the app works offline, saved photo areas come from the "tiles-v1" cache,
    and a missing photo tile is drawn from an enlarged piece of a coarser saved one. */
-const SHELL="shell-v3",TILES="tiles-v1",RUNTIME="runtime-v1";
+const SHELL="shell-v4",TILES="tiles-v1",RUNTIME="runtime-v1";
 const FILES=["./","manifest.webmanifest","vendor/leaflet.js","vendor/leaflet.css","coast.json","photoplan.json","wind.json","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("shell-")&&k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{const req=e.request;if(req.method!=="GET")return;const u=new URL(req.url);
   if(u.hostname==="wmts.datafordeler.dk")return e.respondWith(tile(req,u));
+  if(u.hostname==="tiles.maps.eox.at")return e.respondWith(lowres(req,u));
   if(u.hostname==="fonts.googleapis.com"||u.hostname==="fonts.gstatic.com")return e.respondWith(swr(req));
   if(u.origin===self.location.origin)return e.respondWith(shell(req))});
 async function shell(req){const c=await caches.open(SHELL);
@@ -25,3 +26,9 @@ async function ancestor(c,u){const m=/\/(\d+)\/(\d+)\/(\d+)\.jpg$/.exec(u.pathna
       const cv=new OffscreenCanvas(256,256),g=cv.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(bm,ox,oy,s,s,0,0,256,256);
       return new Response(await cv.convertToBlob({type:"image/jpeg",quality:.85}),{headers:{"content-type":"image/jpeg"}})}catch(e){return null}}
   return null}
+/* low-res Sentinel-2 background: saved areas first, then tiles seen before, then the network */
+async function lowres(req,u){const t=await caches.open(TILES),hit=await t.match(u.href);if(hit)return hit;
+  const c=await caches.open(RUNTIME),seen=await c.match(u.href);if(seen)return seen;
+  try{const r=await fetch(req);if(r.ok){await c.put(u.href,r.clone());trim(c)}return r}catch(e){return new Response("",{status:504})}}
+let trimming=false;async function trim(c){if(trimming)return;trimming=true;
+  try{const ks=(await c.keys()).filter(k=>k.url.includes("tiles.maps.eox.at"));for(const k of ks.slice(0,Math.max(0,ks.length-3000)))await c.delete(k)}finally{trimming=false}}

@@ -302,6 +302,7 @@ const cssColor=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).
 function paintLand(){landLayer.setStyle({fillColor:cssColor("--land")||"#ece2c8",fillOpacity:1,color:cssColor("--shore")||"#8f7d52"})}
 paintLand();
 for(const[n,la,ln,sea]of PLACES)L.marker([la,ln],{interactive:false,keyboard:false,icon:L.divIcon({className:"place"+(sea?" sea":""),html:esc(n),iconSize:null})}).addTo(map);
+map.createPane("lowres").style.zIndex=440;map.getPane("lowres").style.pointerEvents="none";
 map.createPane("ortho").style.zIndex=450;map.getPane("ortho").style.pointerEvents="none";
 map.createPane("zones").style.zIndex=460;map.getPane("zones").style.pointerEvents="none";
 const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),spotLayer=L.layerGroup().addTo(map);
@@ -322,7 +323,29 @@ let base="chart",KEY="";try{if(localStorage.getItem(LS+"-base")==="photo")base="
 const WMTS="https://wmts.datafordeler.dk/GeoDanmarkOrto/orto_foraar_webm/1.0.0/WMTS/orto_foraar_webm/default/DFD_GoogleMapsCompatible/";
 const tileUrl=(z,x,y)=>`${WMTS}${z}/${y}/${x}.jpg?apikey=${encodeURIComponent(KEY)}`;
 const ORTHO_ATTR='Aerial photo: GeoDanmark spring orthophoto, Klimadatastyrelsen, via <a href="https://datafordeler.dk/" target="_blank" rel="noopener">Datafordeler</a>';
-const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)}});
+/* Datafordeler fills water outside the photo flight with pure white: those pixels are made see-through so the
+   low-res Sentinel-2 picture underneath shows instead. If the tile server ever stops allowing CORS, tiles are shown as they come. */
+let ORTHO_CORS=true;
+function clearWhite(g){const d=g.getImageData(0,0,256,256),a=d.data;let n=0;
+  for(let i=0;i<a.length;i+=4)if(a[i]>=248&&a[i+1]>=248&&a[i+2]>=248)n++;
+  if(n<1300)return; // under 2 % white: roofs or surf, not a gap in the photo
+  for(let i=0;i<a.length;i+=4)if(a[i]>=248&&a[i+1]>=248&&a[i+2]>=248)a[i+3]=0;
+  g.putImageData(d,0,0)}
+const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
+  createTile(c,done){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
+    const url=this.getTileUrl(c),load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
+      im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);if(cors)try{clearWhite(g)}catch(e){}done(null,cv)};
+      im.onerror=e=>{if(cors)load(false);else done(e,cv)};
+      if(!cors)im.onload=(f=>()=>{f();ORTHO_CORS=false})(im.onload);
+      im.src=url};
+    load(ORTHO_CORS);return cv}});
+/* low-res background under the photos: Sentinel-2 cloudless (about 10 m pixels) by EOX, CC BY-NC-SA 4.0; 2020 if a 2024 tile is missing */
+const S2Y=["2024","2020"],s2Url=(y,z,x,yy)=>`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${y}_3857/default/g/${z}/${yy}/${x}.jpg`;
+const S2Layer=L.TileLayer.extend({createTile(c,done){const im=document.createElement("img"),z=this._getZoomForUrl();let i=0;
+  im.alt="";im.setAttribute("role","presentation");im.onload=()=>done(null,im);
+  im.onerror=e=>{if(++i<S2Y.length)im.src=s2Url(S2Y[i],z,c.x,c.y);else done(e,im)};im.src=s2Url(S2Y[0],z,c.x,c.y);return im}});
+const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:1,
+  attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'});
 const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:6,attribution:ORTHO_ATTR,keepBuffer:1});
 let tileErrs=0;photo.on("tileerror",()=>{if(++tileErrs===12)noteUpdate()});photo.on("tileload",()=>{if(tileErrs){tileErrs=0;noteUpdate()}});
 const BaseCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div");
@@ -330,7 +353,8 @@ const BaseCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.
   L.DomEvent.disableClickPropagation(d);d.addEventListener("click",e=>{const b=e.target.closest("[data-b]");if(b)setBase(b.dataset.b)});return d}});
 new BaseCtl().addTo(map);
 function setBase(b){base=b;try{localStorage.setItem(LS+"-base",b)}catch(e){}syncPhoto()}
-function syncPhoto(){const on=base==="photo"&&!!KEY;
+function syncPhoto(){const on=base==="photo"&&!!KEY,lo=base==="photo";
+  if(lo&&!map.hasLayer(lowres))lowres.addTo(map);if(!lo&&map.hasLayer(lowres))map.removeLayer(lowres);
   document.querySelectorAll(".basesw [data-b]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.b===base)));
   if(on&&!map.hasLayer(photo))photo.addTo(map);if(!on&&map.hasLayer(photo))map.removeLayer(photo);noteUpdate()}
 function noteUpdate(){const n=$("basenote");if(!n)return;
@@ -369,6 +393,10 @@ function areaTiles(b){const[[s,w],[n,e]]=b,out=[];
       for(let j=0;j<8;j++)for(let i=0;i<8;i++){const x=cx*8+i,y=cy*8+j;if((M>>BigInt(j*8+i))&1n&&x>=x0&&x<=x1&&y>=y0&&y<=y1)out.push([17,x,y])}}}
   return out}
 const tileKey=([z,x,y])=>`${WMTS}${z}/${y}/${x}.jpg`;
+function s2Tiles(b){const[[s,w],[n,e]]=b,out=[];for(let z=8;z<=14;z++){const x0=tX(w,z),x1=tX(e,z),y0=tY(n,z),y1=tY(s,z);for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)out.push([z,x,y])}return out}
+async function saveLowres(cache,b,area){for(const[z,x,y]of s2Tiles(b))for(const yr of S2Y){const k=s2Url(yr,z,x,y);
+  try{if(await cache.match(k))break;const r=await fetch(k,{mode:"cors"});if(!r.ok)continue;const bl=await r.blob();area.bytes+=bl.size;
+    await cache.put(k,new Response(bl,{headers:{"content-type":"image/jpeg"}}));break}catch(e){}}}
 function saveAreas(){try{localStorage.setItem(LS+"-areas",JSON.stringify(AREAS))}catch(e){}}
 async function saveArea(){if(!KEY)return flash("Add your Datafordeler key first");if(!("caches"in window))return flash("This browser can't store photos offline");
   if(map.getZoom()<11)return flash("Zoom in to the stretch of coast you want to save");
@@ -385,11 +413,13 @@ async function saveArea(){if(!KEY)return flash("Add your Datafordeler key first"
       DL.ok++}catch(e){DL.fail++;if(String(e.message)==="401"){DL.stop=true;DL.err="Datafordeler refused the key."}}
     DL.left--;if(DL.left%40===0)renderOffline()}};
   await Promise.all(Array.from({length:6},worker));
+  if(!DL.stop)await saveLowres(cache,bb,area);
   area.done=!DL.stop&&DL.fail<tiles.length*.02;area.fail=DL.fail;saveAreas();
   flash(DL.err||(area.done?"Saved for offline use":DL.stop?"Stopped":"Saved, but some photos are missing – save again to fill gaps"));DL=null;renderOffline()}
 async function deleteArea(id){const a=AREAS.find(x=>x.id===id);if(!a)return;AREAS=AREAS.filter(x=>x.id!==id);saveAreas();
-  const keep=new Set();for(const o of AREAS)for(const t of areaTiles(o.bounds))keep.add(tileKey(t));
+  const keep=new Set();for(const o of AREAS){for(const t of areaTiles(o.bounds))keep.add(tileKey(t));for(const[z,x,y]of s2Tiles(o.bounds))for(const yr of S2Y)keep.add(s2Url(yr,z,x,y))}
   const cache=await caches.open("tiles-v1");for(const t of areaTiles(a.bounds)){const k=tileKey(t);if(!keep.has(k))await cache.delete(k)}
+  for(const[z,x,y]of s2Tiles(a.bounds))for(const yr of S2Y){const k=s2Url(yr,z,x,y);if(!keep.has(k))await cache.delete(k)}
   renderOffline();flash("Offline area removed")}
 let deferredInstall=null;
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("hdrinst").hidden=false;renderOffline()});

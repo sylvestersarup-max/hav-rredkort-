@@ -14,4 +14,6 @@ areas saved for offline use on the beach.
 - No API key, spots or catches are stored in this repository. Spots and catches live in the phone's browser storage;
   use **Copy all data** for backups and **Import** to move them between devices.
 - Coastline © OpenStreetMap contributors (ODbL). Aerial photos: GeoDanmark / Klimadatastyrelsen via Datafordeler.
+  Low-res background where the aerial photo has no picture (open water): Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH
+  (contains modified Copernicus Sentinel data), CC BY-NC-SA 4.0, personal non-commercial use.
   Wind: Open-Meteo, DMI HARMONIE model. Map library: Leaflet (BSD-2-Clause, see `vendor/LEAFLET-LICENSE`).
