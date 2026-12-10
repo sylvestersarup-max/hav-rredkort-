@@ -193,7 +193,11 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
   </div></section>
 
   <section class="panel" id="tab-settings" role="tabpanel" aria-label="Settings" hidden><div class="wrap">
-    <h2>Aerial photos &amp; offline</h2>
+    <h2>Casting</h2>
+    <div class="card"><label style="margin-top:0">Casting hand</label>
+      <div class="row seg" id="hand"><button type="button" data-v="right">Right-handed</button><button type="button" data-v="left">Left-handed</button></div>
+      <p class="hint" style="margin-bottom:0">Used on each spot's page to warn when the wind blows on your casting shoulder.</p></div>
+    <h2 style="margin-top:32px">Aerial photos &amp; offline</h2>
     <div class="card" id="offbody"><p class="hint" style="margin:0">Loading…</p></div>
     <h2 style="margin-top:32px">Backup</h2>
     <div class="card">
@@ -396,6 +400,7 @@ const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),sp
   const txt=new TextDecoder().decode(await new Blob(parts).arrayBuffer());
   const polys=JSON.parse(txt).map(rs=>rs.map(f=>{const o=new Array(f.length/2);let x=0,y=0;for(let i=0,j=0;i<f.length;i+=2,j++){x+=f[i];y+=f[i+1];o[j]=[y/1e4,x/1e4]}return o}));
   map.removeLayer(landLayer);landLayer=L.polygon(polys,{...LAND_STYLE,weight:.8,smoothFactor:1}).addTo(map).bringToBack();
+  setCoast(polys);
   $("loading").remove();
 }catch(e){$("loading").textContent="Detailed coastline unavailable – showing overview map"}})();
 
@@ -753,6 +758,33 @@ const WSDEF='Copy the wind from the <a href="https://www.dmi.dk/" target="_blank
 function renderWind(){const n=$("wsnote");if(wind==="auto")return;if(ws==null){n.innerHTML=WSDEF;return}
   n.textContent=ws>=14?"Strong wind – safety first, pick a sheltered spot.":ws>=9?"Fresh wind – side-wind or partly sheltered spots are easier to fish.":ws<=2?"Very calm – clear water; fish fine and cast far.":"Workable wind."}
 
+/* casting: which way a spot faces the sea is worked out from the detailed coastline. Points on two rings around the
+   spot (150 m and 400 m out) are tested for land, and the average direction to the water points is the way you face
+   when you cast. The wind is then onshore (in your face), offshore (at your back) or side wind from the left or right.
+   Side wind from the casting-arm side blows the line towards you – the hard and risky case for a fly caster. */
+let COAST=null,HAND="right";const FACE=new Map();
+try{if(localStorage.getItem(LS+"-hand")==="left")HAND="left"}catch(e){}
+function setCoast(polys){COAST=polys.flat().map(p=>{let s=90,w=180,n=-90,e=-180;for(const[a,b]of p){if(a<s)s=a;if(a>n)n=a;if(b<w)w=b;if(b>e)e=b}return{p,b:[s,w,n,e]}});FACE.clear();render()}
+function onLand(la,ln){let inside=false;
+  for(const{p,b}of COAST){if(la<b[0]||la>b[2]||ln<b[1]||ln>b[3])continue;
+    for(let i=0,j=p.length-1;i<p.length;j=i++){const[ai,bi]=p[i],[aj,bj]=p[j];if((ai>la)!==(aj>la)&&ln<(bj-bi)*(la-ai)/(aj-ai)+bi)inside=!inside}}
+  return inside}
+function facing(s){if(!COAST)return null;const k=s.lat+","+s.lng;if(FACE.has(k))return FACE.get(k);
+  const kx=111320*Math.cos(s.lat*Math.PI/180);let x=0,y=0,sea=0,all=0;
+  for(const r of[150,400])for(let a=0;a<360;a+=15,all++){const t=a*Math.PI/180;if(onLand(s.lat+Math.cos(t)*r/111320,s.lng+Math.sin(t)*r/kx))continue;x+=Math.sin(t);y+=Math.cos(t);sea++}
+  const f=sea&&sea<all&&Math.hypot(x,y)>sea*.25?(Math.atan2(x,y)*180/Math.PI+360)%360:null; // null: open water, inland, or a narrow strait
+  FACE.set(k,f);return f}
+function windSide(s){const f=facing(s);if(f==null)return null;let d,sp;
+  if(auto()){const w=windAt(s.lat,s.lng);if(!w||w.d==null)return{f};d=w.d;sp=w.s}else if(ANG[wind]!=null){d=ANG[wind];sp=ws}else return{f};
+  const r=((d-f)%360+360)%360; // 0 = straight in your face, 90 = from your right, 180 = at your back
+  const side=r>20&&r<160?"right":r>200&&r<340?"left":"";
+  const kind=r<=60||r>=300?"Onshore":r>=120&&r<=240?"Offshore":"Side wind";
+  return{f,kind,side,shoulder:!!side&&side===HAND&&!(sp<4)}}
+function castingHTML(s){const c=windSide(s);if(!c)return"";
+  let h=`<div class="hint" style="margin-top:6px">You face the sea to the ${sector(c.f)}${c.kind?" · "+c.kind.toLowerCase()+(c.side?" from your "+c.side:""):""}</div>`;
+  if(c.shoulder)h+=`<div class="alert">Wind on your casting shoulder (${HAND}-handed): it blows the line towards you. Cast sidearm, or turn around and deliver on the back cast. <a href="https://deneki.com/2014/03/wind-on-your-right-shoulder/" target="_blank" rel="noopener">Why</a></div>`;
+  return h}
+
 /* list */
 function renderList(vis){
   const sp=vis.slice().sort((a,b)=>(fits(b)-fits(a))||a.name.localeCompare(b.name,"da"));
@@ -780,6 +812,7 @@ function openDetail(id){const s=state.spots.find(x=>x.id===id);if(!s)return clos
    <div class="hero"><div><h2 style="margin:6px 0 4px">${esc(s.name)}</h2><div class="hint">${esc(regionOf(s))} · ${esc(TYPES[s.type]?.[0]||"")}</div>
      ${(()=>{const w=auto()?windAt(s.lat,s.lng):null,sw=spotWind(s);const f=w?` <span class="hint">(${esc(w.s)} m/s, gusts ${esc(w.g)} m/s at ${esc(fmtTime(WIND.time[wIdx]))})</span>`:"";
        return fits(s)?`<div class="good" style="margin-top:6px">✓ Fits the ${esc(sw)} wind${f}</div>`:sw?`<div class="hint" style="margin-top:6px">Wind from ${esc(sw)} is not on this spot's list${f}</div>`:""})()}</div>${rose(s.winds)}</div>
+   ${castingHTML(s)}
    ${shut?`<div class="alert">Coloured sea trout are protected here right now${isBornholm(s)?" (Bornholm: until end of February)":" (until 15 January)"}. Keep only bright fish of 40 cm or more.</div>`:""}
    ${s.type==="mouth"?`<div class="alert">Stream mouth: check the exact protection zone for this stream before fishing nearby.</div>`:""}
    <dl class="facts"><dt>Bottom</dt><dd>${esc(s.bottom||"—")}</dd><dt>Good winds</dt><dd>${esc(s.winds?.join(", ")||"not set")}</dd>
@@ -879,6 +912,9 @@ $("impgo").onclick=()=>{try{const d=JSON.parse($("impt").value);let n=0;
   for(const k of["spots","catches"])for(const o of d[k]||[])if(o&&typeof o.id==="string"&&!state[k].some(x=>x.id===o.id)){put(k,o);n++}
   $("impmsg").textContent=`Imported ${n} item${n==1?"":"s"}.`}catch(e){$("impmsg").textContent="That doesn't look like data from this page."}};
 
+function syncHand(){$("hand").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===HAND)))}
+$("hand").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;HAND=b.dataset.v;try{localStorage.setItem(LS+"-hand",HAND)}catch(e){}syncHand();render()});
+syncHand();
 function render(){const v=visible();renderMap(v);syncZones();renderList(v);renderCatches();renderArrows();renderSea();if(wind!=="auto")renderWind();
   if(selId&&!$("detailview").hidden)openDetail(selId)}
 
