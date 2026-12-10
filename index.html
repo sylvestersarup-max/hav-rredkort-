@@ -372,7 +372,7 @@ const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),sp
 let base="chart",KEY="";try{if(localStorage.getItem(LS+"-base")==="photo")base="photo";KEY=localStorage.getItem(LS+"-key")||""}catch(e){}
 const WMTS="https://wmts.datafordeler.dk/GeoDanmarkOrto/orto_foraar_webm/1.0.0/WMTS/orto_foraar_webm/default/DFD_GoogleMapsCompatible/";
 const tileUrl=(z,x,y)=>`${WMTS}${z}/${y}/${x}.jpg?apikey=${encodeURIComponent(KEY)}`;
-const ORTHO_ATTR='Aerial photo: GeoDanmark spring orthophoto, Klimadatastyrelsen, via <a href="https://datafordeler.dk/" target="_blank" rel="noopener">Datafordeler</a>';
+const ORTHO_ATTR='Aerial photo: GeoDanmark spring orthophoto, Klimadatastyrelsen, via <a href="https://datafordeler.dk/" target="_blank" rel="noopener">Datafordeler</a> (<a href="https://www.sdfe.dk/Media/638052180760639799/Vilk%C3%A5r%20for%20brug%20af%20frie%20geografiske%20data,%20opdateret%20november%202022.pdf" target="_blank" rel="noopener">terms</a>)';
 /* Datafordeler fills water outside the photo flight with pure white: those pixels are made see-through so the
    low-res Sentinel-2 picture underneath shows instead. If the tile server ever stops allowing CORS, tiles are shown as they come. */
 let ORTHO_CORS=true;
@@ -447,6 +447,16 @@ function s2Tiles(b){const[[s,w],[n,e]]=b,out=[];for(let z=8;z<=14;z++){const x0=
 async function saveLowres(cache,b,area){for(const[z,x,y]of s2Tiles(b))for(const yr of S2Y){const k=s2Url(yr,z,x,y);
   try{if(await cache.match(k))break;const r=await fetch(k,{mode:"cors"});if(!r.ok)continue;const bl=await r.blob();area.bytes+=bl.size;
     await cache.put(k,new Response(bl,{headers:{"content-type":"image/jpeg"}}));break}catch(e){}}}
+/* polite downloading from Datafordeler: at most 4 at a time and about 5 requests a second; on 429/503 it waits
+   (Retry-After, or 5 s doubling up to 2 min) and tries again, so a long download doesn't hammer the server */
+const DL_PARALLEL=4,DL_GAP=200;let dlNext=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function politeFetch(url){let wait=5000;
+  for(let tries=0;;tries++){const now=Date.now(),at=Math.max(now,dlNext);dlNext=at+DL_GAP;if(at>now)await sleep(at-now);
+    const r=await fetch(url,{mode:"cors"});
+    if((r.status===429||r.status===503)&&tries<6&&!DL?.stop){const ra=+r.headers.get("retry-after");const ms=ra>0?Math.min(ra*1000,300000):wait;
+      dlNext=Math.max(dlNext,Date.now()+ms);wait=Math.min(wait*2,120000);continue}
+    return r}}
 function saveAreas(){try{localStorage.setItem(LS+"-areas",JSON.stringify(AREAS))}catch(e){}}
 async function saveArea(){if(!KEY)return flash("Add your Datafordeler key first");if(!("caches"in window))return flash("This browser can't store photos offline");
   if(map.getZoom()<11)return flash("Zoom in to the stretch of coast you want to save");
@@ -458,11 +468,11 @@ async function saveArea(){if(!KEY)return flash("Add your Datafordeler key first"
   AREAS.push(area);saveAreas();DL={area,left:tiles.length,ok:0,fail:0,stop:false};renderOffline();
   const cache=await caches.open("tiles-v1");let i=0;
   const worker=async()=>{while(i<tiles.length&&!DL.stop){const t=tiles[i++],k=tileKey(t);
-    try{if(!(await cache.match(k))){const r=await fetch(tileUrl(...t),{mode:"cors"});if(!r.ok)throw new Error(r.status);
+    try{if(!(await cache.match(k))){const r=await politeFetch(tileUrl(...t));if(!r.ok)throw new Error(r.status);
         const bl=await r.blob();area.bytes+=bl.size;await cache.put(k,new Response(bl,{headers:{"content-type":"image/jpeg"}}))}
       DL.ok++}catch(e){DL.fail++;if(String(e.message)==="401"){DL.stop=true;DL.err="Datafordeler refused the key."}}
     DL.left--;if(DL.left%40===0)renderOffline()}};
-  await Promise.all(Array.from({length:6},worker));
+  await Promise.all(Array.from({length:DL_PARALLEL},worker));
   if(!DL.stop)await saveLowres(cache,bb,area);
   area.done=!DL.stop&&DL.fail<tiles.length*.02;area.fail=DL.fail;saveAreas();
   flash(DL.err||(area.done?"Saved for offline use":DL.stop?"Stopped":"Saved, but some photos are missing – save again to fill gaps"));DL=null;renderOffline()}
