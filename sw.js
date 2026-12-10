@@ -1,6 +1,6 @@
 /* Havørredkort service worker: the app works offline, saved photo areas come from the "tiles-v1" cache,
    and a missing photo tile is drawn from an enlarged piece of a coarser saved one. */
-const SHELL="shell-v15",TILES="tiles-v1",RUNTIME="runtime-v1";
+const SHELL="shell-v16",TILES="tiles-v1",RUNTIME="runtime-v1";
 const FILES=["./","manifest.webmanifest","vendor/leaflet.js","vendor/leaflet.css","coast.json","photoplan.json","wind.json","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:"no-cache"})))).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("shell-")&&k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

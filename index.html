@@ -430,11 +430,12 @@ function clearGaps(g){const d=g.getImageData(0,0,256,256),a=d.data,N=65536,lo=ne
   if(c>150)learnSea(sr/c,sg/c,sb/c);
   g.putImageData(d,0,0)}
 /* draws a tile image into a canvas, tries CORS first so the pixels can be edited by fix(), and falls back to the
-   plain image if CORS fails; urls are tried in turn (Sentinel-2: 2024, then 2020) */
+   plain image if CORS fails; urls are tried in turn (Sentinel-2: 2024, then 2020). The CORS image is kept on the
+   canvas (cv._im) so a tile can be redrawn in place. */
 function canvasTile(urls,fix,done,onPlain){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
   let u=0;const load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
     im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);
-      if(cors)try{fix(g)}catch(e){}else onPlain?.();done(null,cv)};
+      if(cors){cv._im=im;try{fix(g)}catch(e){}}else onPlain?.();done(null,cv)};
     im.onerror=e=>{if(cors)return load(false);if(++u<urls.length)load(true);else done(e,cv)};
     im.src=urls[u]};
   return{cv,load}}
@@ -450,15 +451,22 @@ let SEA_RGB=[4,49,66],tintTimer=0;try{const v=JSON.parse(localStorage.getItem(LS
 let seaDrawn=SEA_RGB.slice();
 function learnSea(r,g,b){SEA_RGB=SEA_RGB.map((v,k)=>v*.8+[r,g,b][k]*.2);
   if(Math.max(...SEA_RGB.map((v,k)=>Math.abs(v-seaDrawn[k])))>4){clearTimeout(tintTimer);tintTimer=setTimeout(()=>{seaDrawn=SEA_RGB.slice();
-    try{localStorage.setItem(LS+"-seargb",JSON.stringify(SEA_RGB.map(Math.round)))}catch(e){}lowres.redraw()},1500)}}
+    try{localStorage.setItem(LS+"-seargb",JSON.stringify(SEA_RGB.map(Math.round)))}catch(e){}retint()},1500)}}
+/* a new water colour is painted into the tiles already on screen, in place: redrawing the whole layer would blank it
+   and leave the plain fallback map showing until every tile had loaded again */
+const s2Shown=new Map(); // tile canvas -> its x/y/zoom
+function retint(){for(const[cv,c]of s2Shown){if(c.z<PHOTO_MIN||!cv._im)continue;const g=cv.getContext("2d",{willReadFrequently:true});
+  g.drawImage(cv._im,0,0,256,256);try{tintWater(g)}catch(e){}}}
 function tintWater(g){const[sr,sg,sb]=seaDrawn;const d=g.getImageData(0,0,256,256),a=d.data;
   for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mx=Math.max(r,G,b);if(mx>=44||r>G+6||r>b+6)continue;
     const w=mx<=26?1:(44-mx)/18,f=.9+mx/130;a[i]=r*(1-w)+sr*f*w;a[i+1]=G*(1-w)+sg*f*w;a[i+2]=b*(1-w)+sb*f*w}
   g.putImageData(d,0,0)}
 const S2Layer=L.TileLayer.extend({createTile(c,done){const z=this._getZoomForUrl(),
     t=canvasTile(S2Y.map(y=>s2Url(y,z,c.x,c.y)),g=>{if(z>=PHOTO_MIN)tintWater(g)},done);t.load(true);return t.cv}});
-const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:1,
-  attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'}).addTo(map);
+/* the satellite picture is the base of the map, so it keeps a wide margin of tiles and loads while you pan */
+const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:4,updateWhenIdle:false,
+  attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'}).addTo(map)
+  .on("tileload",e=>s2Shown.set(e.tile,e.coords)).on("tileunload",e=>s2Shown.delete(e.tile));
 const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:PHOTO_MIN,attribution:ORTHO_ATTR,keepBuffer:1});
 let tileErrs=0;photo.on("tileerror",()=>{if(++tileErrs===12)noteUpdate()});photo.on("tileload",()=>{if(tileErrs){tileErrs=0;noteUpdate()}});
 /* layer menu (top right): wind, sea current, water temperature and protection zones can be switched on and off */
