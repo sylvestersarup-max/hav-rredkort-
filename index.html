@@ -422,6 +422,12 @@ function clearWhite(g){const d=g.getImageData(0,0,256,256),a=d.data;let w=0,k=0;
     if(doW&&mx-mn<16&&mn>=226)al=mn>=246?0:Math.round((246-mn)/20*255);
     if(doK&&mx<44)al=Math.min(al,mx<=20?0:Math.round((mx-20)/24*255));
     if(al<255)a[i+3]=al}
+  /* the light seam along the edge of a gap: pale pixels touching a see-through pixel (2 rounds) are cleared too */
+  for(let pass=0;pass<2;pass++){const kill=[];
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){const i=(y*256+x)*4;if(a[i+3]<255)continue;
+      const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b);if(mn<140||Math.max(r,G,b)-mn>60)continue;
+      if((x>0&&a[i-1]===0)||(x<255&&a[i+7]===0)||(y>0&&a[i-1021]===0)||(y<255&&a[i+1027]===0))kill.push(i)}
+    for(const i of kill)a[i+3]=0}
   g.putImageData(d,0,0)}
 const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
   createTile(c,done){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
@@ -433,11 +439,11 @@ const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomF
     load(ORTHO_CORS);return cv}});
 /* low-res background under the photos: Sentinel-2 cloudless (about 10 m pixels) by EOX, CC BY-NC-SA 4.0; 2020 if a 2024 tile is missing */
 const S2Y=["2024","2020"],s2Url=(y,z,x,yy)=>`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${y}_3857/default/g/${z}/${yy}/${x}.jpg`;
-/* Sentinel-2 cloudless shows water almost black. Dark water pixels are recoloured to the chart sea colour
+/* Sentinel-2 cloudless shows water almost black. Dark water pixels are recoloured to the dark blue of the aerial photo's water
    (keeping a little of the texture), so gaps in the aerial photo look like sea instead of black blocks. */
 function tintWater(g){const d=g.getImageData(0,0,256,256),a=d.data;
   for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mx=Math.max(r,G,b);if(mx>=44||r>G+6||r>b+6)continue;
-    const w=mx<=26?1:(44-mx)/18,f=.78+mx/50;a[i]=r*(1-w)+47*f*w;a[i+1]=G*(1-w)+119*f*w;a[i+2]=b*(1-w)+135*f*w}
+    const w=mx<=26?1:(44-mx)/18,f=.86+mx/90;a[i]=r*(1-w)+4*f*w;a[i+1]=G*(1-w)+50*f*w;a[i+2]=b*(1-w)+74*f*w}
   g.putImageData(d,0,0)}
 const S2Layer=L.TileLayer.extend({createTile(c,done){const cv=document.createElement("canvas"),z=this._getZoomForUrl();cv.width=cv.height=256;cv.setAttribute("role","presentation");
   let i=0;const load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
