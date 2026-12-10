@@ -22,4 +22,6 @@ areas saved for offline use on the beach.
   (contains modified Copernicus Sentinel data), CC BY-NC-SA 4.0, personal non-commercial use.
   Wind: Open-Meteo, DMI HARMONIE model. Sea current and water temperature: DMI DKSS storm surge/ocean model via
   DMI's open data API (opendataapi.dmi.dk, CC BY 4.0, no key); backup: Open-Meteo marine API (Météo-France, ~8 km grid).
-  These are model values, not measurements, and are least reliable close to the shore. Map library: Leaflet (BSD-2-Clause, see `vendor/LEAFLET-LICENSE`).
+  These are model values, not measurements, and are least reliable close to the shore.
+  Protection zones (fredningsbælter): Fiskeristyrelsen's official map service (ArcGIS feature layer "Fredningsbælter");
+  always check signs and the current executive order on site. Map library: Leaflet (BSD-2-Clause, see `vendor/LEAFLET-LICENSE`).
