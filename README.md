@@ -1,7 +1,8 @@
 # Havørredkort
 
-A sea trout map of the Danish coast for the phone: detailed coastline drawn like a nautical chart,
-aerial photos (GeoDanmark spring orthophoto via Datafordeler), live DMI wind arrows (Open-Meteo),
+A sea trout map of the Danish coast for the phone: aerial photos (GeoDanmark spring orthophoto via Datafordeler)
+over a detailed coastline, and a Layers menu (top right) with live DMI wind arrows (Open-Meteo), sea current and
+water temperature (DMI DKSS ocean model), protection zones,
 your position (GPS), fishing spots, a catch log with minimum-size and closed-season checks, and
 areas saved for offline use on the beach.
 
@@ -19,4 +20,6 @@ areas saved for offline use on the beach.
 - Coastline © OpenStreetMap contributors (ODbL). Aerial photos: GeoDanmark / Klimadatastyrelsen via Datafordeler.
   Low-res background where the aerial photo has no picture (open water): Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH
   (contains modified Copernicus Sentinel data), CC BY-NC-SA 4.0, personal non-commercial use.
-  Wind: Open-Meteo, DMI HARMONIE model. Map library: Leaflet (BSD-2-Clause, see `vendor/LEAFLET-LICENSE`).
+  Wind: Open-Meteo, DMI HARMONIE model. Sea current and water temperature: DMI DKSS storm surge/ocean model via
+  DMI's open data API (opendataapi.dmi.dk, CC BY 4.0, no key); backup: Open-Meteo marine API (Météo-France, ~8 km grid).
+  These are model values, not measurements, and are least reliable close to the shore. Map library: Leaflet (BSD-2-Clause, see `vendor/LEAFLET-LICENSE`).

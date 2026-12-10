@@ -99,10 +99,21 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .leaflet-tooltip{font:600 13px Archivo,sans-serif}
 .leaflet-control-zoom a,.leaflet-control-scale-line{background:var(--card)!important;color:var(--ink)!important}
 .leaflet-control-attribution{font-size:11px}
-.basesw{display:flex;gap:3px;background:var(--card);border-radius:10px;padding:3px;box-shadow:0 2px 8px #0003}
-.basesw button{min-height:40px;border:0;border-radius:8px;padding:0 12px;background:none;color:var(--ink);font:600 14px Archivo,sans-serif;cursor:pointer;white-space:nowrap}
-.basesw button[aria-pressed=true]{background:var(--sea);color:#fff}
-.basenote{margin-top:6px;max-width:220px;background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.35;box-shadow:0 2px 8px #0003}
+.laymenu{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.laybtn{display:flex;align-items:center;gap:8px;min-height:44px;border:0;border-radius:10px;padding:0 14px;background:var(--card);color:var(--ink);font:600 15px Archivo,sans-serif;cursor:pointer;box-shadow:0 2px 8px #0003}
+.laybtn svg{width:20px;height:20px;stroke:var(--sea);fill:none;stroke-width:2;stroke-linejoin:round}
+.laybtn .chev{transition:transform .15s}.laybtn[aria-expanded=true] .chev{transform:rotate(180deg)}
+.laypanel{width:240px;background:var(--card);border-radius:12px;padding:6px 6px 8px;box-shadow:0 4px 14px #0004}
+.lay{display:flex;align-items:center;gap:10px;margin:0;padding:8px 8px;border-radius:8px;color:var(--ink);font:600 15px Archivo,sans-serif;cursor:pointer}
+.lay:hover{background:var(--bg)}.lay input{margin:0;flex:none;accent-color:var(--sea)}
+.lay small{display:block;font:400 12px/1.3 Archivo,sans-serif;color:var(--mute)}
+.laynote{margin:6px 8px 0;font-size:12px;line-height:1.35;color:var(--mute)}.laynote:empty{display:none}
+.laynote.err{color:var(--warn)}
+.sea{pointer-events:none}.sea svg{display:block;overflow:visible;margin:auto}
+.sea b{position:absolute;left:50%;top:100%;transform:translate(-50%,-1px);font:700 11px Archivo,sans-serif;color:#fff;text-shadow:0 0 3px #000b;white-space:nowrap}
+.sea i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:700 12px Archivo,sans-serif;font-style:normal;color:#fff;padding:1px 5px;border-radius:6px;border:1.5px solid #0b2730;white-space:nowrap;box-shadow:0 1px 3px #0006}
+.sea.both i{top:auto;bottom:100%;transform:translate(-50%,2px)}
+.basenote{max-width:220px;background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.35;box-shadow:0 2px 8px #0003}
 .basenote:empty{display:none}
 .meter{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:12px}.meter i{display:block;height:100%;background:var(--acc)}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
@@ -133,8 +144,6 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
         <div class="filters" role="group" aria-label="Show">
           <button class="f" id="fwind" aria-pressed="false" type="button">Fits today's wind</button>
           <button class="f" id="fmine" aria-pressed="false" type="button">Only my spots</button>
-          <button class="f" id="fzones" aria-pressed="true" type="button">Protection zones</button>
-          <button class="f" id="farrows" aria-pressed="true" type="button">Wind arrows</button>
         </div>
       </div>
       <div class="pad">
@@ -369,7 +378,7 @@ const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),sp
 }catch(e){$("loading").textContent="Detailed coastline unavailable – showing overview map"}})();
 
 /* aerial photos: live spring orthophoto tiles from Datafordeler, using the key saved on this phone; sw.js keeps saved areas offline */
-let base="chart",KEY="";try{if(localStorage.getItem(LS+"-base")==="photo")base="photo";KEY=localStorage.getItem(LS+"-key")||""}catch(e){}
+let KEY="";try{KEY=localStorage.getItem(LS+"-key")||""}catch(e){}
 const WMTS="https://wmts.datafordeler.dk/GeoDanmarkOrto/orto_foraar_webm/1.0.0/WMTS/orto_foraar_webm/default/DFD_GoogleMapsCompatible/";
 const tileUrl=(z,x,y)=>`${WMTS}${z}/${y}/${x}.jpg?apikey=${encodeURIComponent(KEY)}`;
 const ORTHO_ATTR='Aerial photo: GeoDanmark spring orthophoto, Klimadatastyrelsen, via <a href="https://datafordeler.dk/" target="_blank" rel="noopener">Datafordeler</a> (<a href="https://www.sdfe.dk/Media/638052180760639799/Vilk%C3%A5r%20for%20brug%20af%20frie%20geografiske%20data,%20opdateret%20november%202022.pdf" target="_blank" rel="noopener">terms</a>)';
@@ -398,17 +407,27 @@ const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6
   attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'});
 const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:6,attribution:ORTHO_ATTR,keepBuffer:1});
 let tileErrs=0;photo.on("tileerror",()=>{if(++tileErrs===12)noteUpdate()});photo.on("tileload",()=>{if(tileErrs){tileErrs=0;noteUpdate()}});
-const BaseCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div");
-  d.innerHTML=`<div class="basesw" role="group" aria-label="Map background"><button type="button" data-b="chart">Chart</button><button type="button" data-b="photo">Aerial photo</button></div><div class="basenote" id="basenote" aria-live="polite"></div>`;
-  L.DomEvent.disableClickPropagation(d);d.addEventListener("click",e=>{const b=e.target.closest("[data-b]");if(b)setBase(b.dataset.b)});return d}});
-new BaseCtl().addTo(map);
-function setBase(b){base=b;try{localStorage.setItem(LS+"-base",b)}catch(e){}syncPhoto()}
-function syncPhoto(){const on=base==="photo"&&!!KEY,lo=base==="photo";
-  if(lo&&!map.hasLayer(lowres))lowres.addTo(map);if(!lo&&map.hasLayer(lowres))map.removeLayer(lowres);
-  document.querySelectorAll(".basesw [data-b]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.b===base)));
-  if(on&&!map.hasLayer(photo))photo.addTo(map);if(!on&&map.hasLayer(photo))map.removeLayer(photo);noteUpdate()}
+/* layer menu (top right): wind, sea current, water temperature and protection zones can be switched on and off */
+let LAY={arrows:true,zones:true,current:false,temp:false,open:false};
+try{Object.assign(LAY,JSON.parse(localStorage.getItem(LS+"-layers")||"{}"))}catch(e){}
+F.arrows=LAY.arrows;F.zones=LAY.zones;
+const saveLay=()=>{try{localStorage.setItem(LS+"-layers",JSON.stringify(LAY))}catch(e){}};
+const LAYERS=[["arrows","Wind","DMI forecast, arrows point where it blows (m/s)"],["current","Sea current","DMI ocean model, surface (m/s)"],["temp","Water temperature","DMI ocean model, surface (°C)"],["zones","Protection zones","500 m around stream mouths"]];
+const LayCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div","laymenu");
+  d.innerHTML=`<button type="button" class="laybtn" id="laybtn" aria-expanded="false" aria-controls="laypanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Layers<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  <div class="laypanel" id="laypanel" hidden>${LAYERS.map(([k,t,h])=>`<label class="lay"><input type="checkbox" data-l="${k}"${LAY[k]?" checked":""}><span>${t}<small>${h}</small></span></label>`).join("")}<p class="laynote" id="seanote" aria-live="polite"></p></div>
+  <div class="basenote" id="basenote" aria-live="polite"></div>`;
+  L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
+  d.querySelector("#laybtn").onclick=()=>setLayOpen(!LAY.open);
+  d.addEventListener("change",e=>{const k=e.target.dataset?.l;if(!k)return;LAY[k]=e.target.checked;if(k in F)F[k]=LAY[k];saveLay();render()});
+  return d}});
+new LayCtl().addTo(map);
+function setLayOpen(o){LAY.open=o;saveLay();$("laypanel").hidden=!o;$("laybtn").setAttribute("aria-expanded",String(o))}
+setLayOpen(LAY.open&&innerWidth>=600);
+function syncPhoto(){if(!map.hasLayer(lowres))lowres.addTo(map);
+  if(KEY&&!map.hasLayer(photo))photo.addTo(map);if(!KEY&&map.hasLayer(photo))map.removeLayer(photo);noteUpdate()}
 function noteUpdate(){const n=$("basenote");if(!n)return;
-  n.textContent=base!=="photo"?"":!KEY?"Add your Datafordeler key under “Aerial photos & offline” below the map.":
+  n.textContent=!KEY?"Add your Datafordeler key under “Aerial photos & offline” below the map to see sharp aerial photos.":
     tileErrs>=12?(navigator.onLine?"Photos aren't loading – check the key.":"Offline – only saved areas show photos."):""}
 window.addEventListener("online",noteUpdate);window.addEventListener("offline",noteUpdate);
 
@@ -505,10 +524,10 @@ async function renderOffline(){const el=$("offbody");if(!el)return;
   AREAS.forEach((a,i)=>{const r=list.querySelectorAll("tr")[i];if(!r)return;r.querySelector("[data-go]").textContent=a.name;
     r.querySelector("small").textContent=`${a.tiles} photos · ${fmtMB(a.bytes)} · ${a.date}${a.done?"":" · incomplete"}`});
   list.onclick=e=>{const g=e.target.closest("[data-go]"),d=e.target.closest("[data-del]");
-    if(g){const a=AREAS.find(x=>x.id===g.dataset.go);if(a){setBase("photo");map.fitBounds(a.bounds);$("map").scrollIntoView({behavior:RM?"auto":"smooth"})}}
+    if(g){const a=AREAS.find(x=>x.id===g.dataset.go);if(a){map.fitBounds(a.bounds);$("map").scrollIntoView({behavior:RM?"auto":"smooth"})}}
     if(d)deleteArea(d.dataset.del)};
   $("keysave").onclick=()=>{const v=$("keyin").value.trim();if(!/^[A-Za-z0-9._~+\/=-]{16,200}$/.test(v))return flash("That doesn't look like an API key");
-    KEY=v;try{localStorage.setItem(LS+"-key",v)}catch(e){}tileErrs=0;photo.redraw();setBase("photo");renderOffline();flash("Key saved on this phone")};
+    KEY=v;try{localStorage.setItem(LS+"-key",v)}catch(e){}tileErrs=0;photo.redraw();syncPhoto();renderOffline();flash("Key saved on this phone")};
   $("savearea").onclick=saveArea;if($("stopdl"))$("stopdl").onclick=()=>{if(DL)DL.stop=true};
   if($("instbtn"))$("instbtn").onclick=async()=>{const p=deferredInstall;deferredInstall=null;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()}}
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(1)+" GB":b>=1e6?Math.round(b/1e6)+" MB":Math.round(b/1e3)+" kB";
@@ -551,7 +570,7 @@ $("regions").innerHTML=REGIONS.map(r=>`<button class="f" type="button" aria-pres
 $("regions").addEventListener("click",e=>{const b=e.target.closest("[data-r]");if(!b)return;F.region=F.region===b.dataset.r?null:b.dataset.r;
   $("regions").querySelectorAll("[data-r]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.r===F.region)));render();
   const v=visible();if(v.length)map.flyToBounds(L.latLngBounds(v.map(s=>[s.lat,s.lng])).pad(.4),{maxZoom:10,duration:RM?0:.7})});
-for(const[k,id]of[["wind","fwind"],["mine","fmine"],["zones","fzones"],["arrows","farrows"]])$(id).onclick=()=>{F[k]=!F[k];$(id).setAttribute("aria-pressed",String(F[k]));render()};
+for(const[k,id]of[["wind","fwind"],["mine","fmine"]])$(id).onclick=()=>{F[k]=!F[k];$(id).setAttribute("aria-pressed",String(F[k]));render()};
 $("q").addEventListener("input",e=>{F.q=e.target.value;render()});
 
 /* wind */
@@ -578,18 +597,108 @@ async function liveWind(pts){const la=pts.map(p=>p[0]).join(","),ln=pts.map(p=>p
 async function refreshWind(){if(WIND&&Date.now()-Date.parse(WIND.fetched)<45*60e3)return;
   try{const pts=WIND?.points||(await (await fetch("wind.json")).json()).points;const w=await liveWind(pts);
     try{localStorage.setItem(LS+"-windcache",JSON.stringify(w))}catch(e){}applyWind(w)}catch(e){}}
+function windColor(s){return s<4?"#bfe6f0":s<8?"#ffffff":s<11?"#ffd34d":s<14?"#ff9a4d":"#ff4d4d"}
+/* arrows are placed on an even screen grid, so there are always a few in view however far you zoom in.
+   Wind between the DMI forecast points (about 20–35 km apart) is blended from the nearest four points. */
+const gap=()=>innerWidth<600?92:120;
+function gridLL(off){const sp=gap(),b=map.getPixelBounds(),out=[],z=map.getZoom(),o=off*sp;
+  for(let y=Math.ceil((b.min.y-o)/sp)*sp+o;y<=b.max.y;y+=sp)for(let x=Math.ceil((b.min.x-o)/sp)*sp+o;x<=b.max.x;x+=sp)out.push(map.unproject([x,y],z));
+  return out}
+function windInterp(la,ln){const k=Math.cos(la*Math.PI/180),near=[];
+  WIND.points.forEach(([a,b],i)=>{const s=WIND.speed[i][wIdx],d=WIND.dir[i][wIdx];if(s==null||d==null)return;
+    near.push([Math.hypot(a-la,(b-ln)*k),s,d])});
+  near.sort((p,q)=>p[0]-q[0]);const n=near.slice(0,4);if(!n.length||n[0][0]>.6)return null;
+  if(n[0][0]<1e-4)return{s:n[0][1],d:n[0][2]};
+  let W=0,S=0,X=0,Y=0;for(const[dd,sv,dv]of n){const w=1/dd/dd,r=dv*Math.PI/180;W+=w;S+=w*sv;X+=w*sv*Math.sin(r);Y+=w*sv*Math.cos(r)}
+  return{s:S/W,d:(Math.atan2(X,Y)*180/Math.PI+360)%360}}
+const arrow=(deg,L2,c,w=2.6)=>`<svg width="40" height="40" viewBox="-20 -20 40 40" style="transform:rotate(${deg}deg)"><path d="M0,${L2/2} L0,${-L2/2+6}" stroke="#0b2730" stroke-width="${w+2.4}" stroke-linecap="round"/><path d="M0,${L2/2} L0,${-L2/2+6}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/><path d="M-5.5,${-L2/2+8} L0,${-L2/2-1} L5.5,${-L2/2+8}Z" fill="${c}" stroke="#0b2730" stroke-width="1.2"/></svg>`;
+function renderArrows(){windLayer.clearLayers();if(!F.arrows||!WIND||wind!=="auto")return;
+  for(const ll of gridLL(0)){const w=windInterp(ll.lat,ll.lng);if(!w)continue;const c=windColor(w.s);
+    windLayer.addLayer(L.marker(ll,{interactive:false,keyboard:false,zIndexOffset:-1000,icon:L.divIcon({className:"warrow",iconSize:[40,40],iconAnchor:[20,20],
+      html:arrow(w.d+180,14+Math.min(w.s,20)*1.4,c)+`<b>${Math.round(w.s)}</b>`})}))}}
+map.on("moveend",()=>{renderArrows();renderSea()});
+
+/* sea current and water temperature: DMI's DKSS ocean model (open data, CC BY 4.0, no key needed) for the area in view.
+   The finest local model is used where one exists (Little Belt about 280 m, Limfjord about 185 m), otherwise
+   Inner Danish Waters (about 0.9 km) or North Sea–Baltic (about 5.5 km). If DMI can't be reached, Open-Meteo's
+   marine forecast (Météo-France, about 8 km) is used instead – far too coarse for a narrow fjord. */
+const seaLayer=L.layerGroup().addTo(map);
+const DKSS={lb:["Little Belt",280,[54.9,9.3,55.9,10.3]],lf:["Limfjord",185,[56.4,8.1,57.2,10.4]],if:["Isefjord/Roskilde Fjord",280,[55.6,11.6,56.0,12.15]],
+  ws:["Wadden Sea",1850,[54.8,8.0,55.65,8.75]],idw:["Inner Danish Waters",930,null],nsbs:["North Sea–Baltic",5600,null]};
+let SEA=null,seaBusy=false,seaWant="",seaTimer=0,seaErr="",seaAttr="",seaFail=null;
+function seaTarget(){let t=auto()?new Date(WIND.time[wIdx]):new Date();if(isNaN(t)||t<Date.now()-6*3600e3)t=new Date();t.setMinutes(0,0,0);return t}
+function covVals(a){if(!a)return[null];if(a.values)return a.values;const n=a.num||1;return Array.from({length:n},(_,i)=>n>1?a.start+(a.stop-a.start)*i/(n-1):a.start)}
+function parseCov(j,target){const covs=j.coverages||[j],dom=j.domain||covs[0].domain,ax=dom.axes,xs=covVals(ax.x),ys=covVals(ax.y),ts=ax.t?covVals(ax.t):[null];
+  let ti=0,bd=Infinity;ts.forEach((t,i)=>{const d=t?Math.abs(Date.parse(t)-target):0;if(d<bd){bd=d;ti=i}});
+  const R={};for(const c of covs)Object.assign(R,c.ranges||{});
+  const get=name=>{const r=R[name];if(!r||!r.values)return null;const names=r.axisNames||["t","y","x"].filter(n=>n in ax),shape=r.shape||names.map(n=>covVals(ax[n]).length);
+    const str={};let m=1;for(let i=names.length-1;i>=0;i--){str[names[i]]=m;m*=shape[i]}
+    return(yi,xi)=>{const v=r.values[(str.t?ti*str.t:0)+(str.y||0)*yi+(str.x||0)*xi];return v==null||isNaN(v)?null:+v}};
+  return{xs,ys,time:ts[ti],u:get("current-u"),v:get("current-v"),temp:get("water-temperature")}}
+function nearIdx(a,v){let lo=0,hi=a.length-1;const up=a[hi]>=a[0];while(hi-lo>1){const m=(lo+hi)>>1;if((a[m]<v)===up)lo=m;else hi=m}return Math.abs(a[lo]-v)<=Math.abs(a[hi]-v)?lo:hi}
+function seaAt(d,ll){if(ll.lng<Math.min(d.xs[0],d.xs[d.xs.length-1])||ll.lng>Math.max(d.xs[0],d.xs[d.xs.length-1])||
+    ll.lat<Math.min(d.ys[0],d.ys[d.ys.length-1])||ll.lat>Math.max(d.ys[0],d.ys[d.ys.length-1]))return null;
+  const xi=nearIdx(d.xs,ll.lng),yi=nearIdx(d.ys,ll.lat),u=d.u?.(yi,xi),v=d.v?.(yi,xi),t=d.temp?.(yi,xi);
+  return u==null&&t==null?null:{u,v,t}}
+function curColor(s){return s<.1?"#cfd8dc":s<.25?"#7fe3ff":s<.5?"#5cf2a8":s<.8?"#ffe14d":"#ff7a4d"}
+function tempColor(t){return t<3?"#2f5fd0":t<6?"#2f8fd0":t<9?"#22a5a0":t<12?"#5aa84a":t<15?"#c99a1e":t<18?"#e0782a":"#d0453a"}
+function setSeaNote(m,err){const n=$("seanote");if(n){n.textContent=m;n.classList.toggle("err",!!err)}}
+function renderSea(){seaLayer.clearLayers();const on=LAY.current||LAY.temp;
+  if(!on){setSeaNote("");setSeaAttr("");return}
+  if(map.getZoom()<9){setSeaNote("Zoom in closer to see sea current and water temperature.");setSeaAttr("");return}
+  const t=seaTarget();
+  const failed=seaFail&&seaFail.t===+t&&seaFail.box.contains(map.getBounds());
+  if(!failed&&(!SEA||SEA.t!==+t||!SEA.box.contains(map.getBounds()))){clearTimeout(seaTimer);seaTimer=setTimeout(loadSea,350);if(!SEA||SEA.t!==+t)return setSeaNote(seaBusy?"Loading sea data…":"",false)}
+  if(failed&&(!SEA||SEA.t!==+t))return setSeaNote(seaErr,true);
+  const both=LAY.current&&LAY.temp;let shown=0;
+  for(const ll of gridLL(.5)){const p=seaAt(SEA.d,ll);if(!p)continue;let html="",cls="sea";
+    if(LAY.current&&p.u!=null&&p.v!=null){const sp=Math.hypot(p.u,p.v),dg=Math.atan2(p.u,p.v)*180/Math.PI;
+      html+=arrow(dg,12+Math.min(sp,1)*24,curColor(sp),2.2)+`<b>${sp.toFixed(sp<1?2:1)}</b>`}
+    if(LAY.temp&&p.t!=null){html+=`<i style="background:${tempColor(p.t)}">${p.t.toFixed(1)}°</i>`;if(both&&html.includes("<svg"))cls+=" both"}
+    if(!html)continue;shown++;
+    seaLayer.addLayer(L.marker(ll,{interactive:false,keyboard:false,zIndexOffset:-1000,icon:L.divIcon({className:cls,iconSize:[40,40],iconAnchor:[20,20],html})}))}
+  const when=SEA.d.time?new Date(SEA.d.time).toLocaleString([], {weekday:"short",hour:"2-digit",minute:"2-digit"}):"";
+  setSeaNote((shown?"":"No sea data for this view. ")+SEA.note+(when?` Shown for ${when}.`:""));setSeaAttr(SEA.attr)}
+function setSeaAttr(a){if(a===seaAttr)return;if(seaAttr)map.attributionControl.removeAttribution(seaAttr);if(a)map.attributionControl.addAttribution(a);seaAttr=a}
+const DMI_ATTR='Sea: <a href="https://www.dmi.dk/friedata/dokumentation/data/forecast-data-storm-surge-model-dkss" target="_blank" rel="noopener">DMI DKSS</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)';
+const OM_ATTR='Sea: <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener">Open-Meteo</a> marine (Météo-France)';
+function seaCollections(c){const z=map.getZoom(),out=[];
+  if(z>=11)for(const[k,[, ,bb]]of Object.entries(DKSS))if(bb&&c.lat>=bb[0]&&c.lat<=bb[2]&&c.lng>=bb[1]&&c.lng<=bb[3])out.push(k);
+  return out.concat(["idw","nsbs"])}
+async function loadSea(){if(!(LAY.current||LAY.temp)||map.getZoom()<9)return;
+  const t=seaTarget(),vb=map.getBounds(),bx=vb.pad(.3),want=+t+"|"+bx.toBBoxString();if(seaBusy){seaWant=want;return}
+  seaBusy=true;seaWant="";seaErr="";setSeaNote("Loading sea data…");
+  const r4=v=>Math.round(v*1e4)/1e4,bbox=[r4(bx.getWest()),r4(bx.getSouth()),r4(bx.getEast()),r4(bx.getNorth())].join(","),
+    iso=d=>d.toISOString().replace(".000",""),dt=iso(new Date(+t-3600e3))+"/"+iso(new Date(+t+3600e3));
+  let got=null,netFail=0,tried=0;
+  for(const c of seaCollections(vb.getCenter())){tried++;
+    const base=`https://opendataapi.dmi.dk/v1/forecastedr/collections/dkss_${c}/cube?bbox=${bbox}&crs=crs84&parameter-name=current-u,current-v,water-temperature&f=CoverageJSON`;
+    try{let r=await fetch(base+"&datetime="+encodeURIComponent(dt));if(r.status===400)r=await fetch(base+"&datetime="+encodeURIComponent(iso(t)));
+      if(!r.ok)continue;const d=parseCov(await r.json(),+t);
+      const any=d.ys.some((_,yi)=>d.xs.some((_,xi)=>(d.temp?.(yi,xi)??d.u?.(yi,xi))!=null));if(!any)continue;
+      const[nm,res]=DKSS[c];got={d,note:`DMI ocean model, ${nm} (grid about ${res<1000?res+" m":(res/1000).toFixed(1)+" km"}). Model values, not measurements – least reliable close to the shore.`,attr:DMI_ATTR};break}
+    catch(e){netFail++}}
+  if(!got&&netFail)try{got=await seaOpenMeteo(bx,t)}catch(e){}
+  if(got){SEA={...got,t:+t,box:bx};seaFail=null}else{seaFail={t:+t,box:bx};seaErr=!navigator.onLine?"Offline – sea current and temperature need a connection.":
+    netFail?"Couldn't load sea current and temperature – try again later.":"No sea current or temperature data for this area."}
+  seaBusy=false;if(seaWant&&seaWant!==want){loadSea();return}renderSea()}
+/* backup when DMI is unreachable: Open-Meteo marine forecast on an even grid over the view (its model has ~8 km cells) */
+async function seaOpenMeteo(bx,t){const n=6,la=[],ln=[],ys=[],xs=[];
+  for(let i=0;i<n;i++){ys.push(bx.getSouth()+(bx.getNorth()-bx.getSouth())*i/(n-1));xs.push(bx.getWest()+(bx.getEast()-bx.getWest())*i/(n-1))}
+  for(const y of ys)for(const x of xs){la.push(y.toFixed(3));ln.push(x.toFixed(3))}
+  const h=t.toISOString().slice(0,13)+":00";
+  const r=await fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${ln}&hourly=ocean_current_velocity,ocean_current_direction,sea_surface_temperature&velocity_unit=ms&timezone=GMT&start_hour=${h}&end_hour=${h}`);
+  if(!r.ok)throw 0;let a=await r.json();if(!Array.isArray(a))a=[a];
+  const U=[],V=[],T=[];a.forEach(p=>{const sp=p.hourly?.ocean_current_velocity?.[0],dr=p.hourly?.ocean_current_direction?.[0],tt=p.hourly?.sea_surface_temperature?.[0];
+    const ok=sp!=null&&dr!=null,rad=(dr||0)*Math.PI/180;U.push(ok?sp*Math.sin(rad):null);V.push(ok?sp*Math.cos(rad):null);T.push(tt??null)});
+  const g=A=>(yi,xi)=>A[yi*n+xi];
+  return{d:{xs,ys,time:t.toISOString(),u:g(U),v:g(V),temp:g(T)},attr:OM_ATTR,
+    note:"DMI couldn't be reached, so this is Open-Meteo's marine forecast with about 8 km cells – too coarse for narrow fjords like Vejle Fjord; treat it as a rough guide."}}
+/* start: cached or bundled wind first, then the live forecast (after everything above is defined) */
 (async()=>{let w=null;try{w=JSON.parse(localStorage.getItem(LS+"-windcache")||"null")}catch(e){}
   if(!w)try{const r=await fetch("wind.json");if(r.ok)w=await r.json()}catch(e){}
   if(w&&Array.isArray(w.points)&&Array.isArray(w.time))applyWind(w);else{WIND=null;syncWindUI();render()}
   refreshWind();setInterval(refreshWind,15*60e3);window.addEventListener("online",refreshWind)})();
-function windColor(s){return s<4?"#bfe6f0":s<8?"#ffffff":s<11?"#ffd34d":s<14?"#ff9a4d":"#ff4d4d"}
-function renderArrows(){windLayer.clearLayers();if(!F.arrows||!WIND||wind!=="auto")return;
-  const z=map.getZoom(),step=z<7?2:1;
-  WIND.points.forEach(([la,ln],i)=>{if(step>1&&(Math.round(la*10/3)+Math.round(ln*2))%2)return;
-    const s=WIND.speed[i][wIdx],d=WIND.dir[i][wIdx];if(s==null||d==null)return;const L2=14+Math.min(s,20)*1.4,c=windColor(s);
-    windLayer.addLayer(L.marker([la,ln],{interactive:false,keyboard:false,icon:L.divIcon({className:"warrow",iconSize:[40,40],iconAnchor:[20,20],
-      html:`<svg width="40" height="40" viewBox="-20 -20 40 40" style="transform:rotate(${d+180}deg)"><path d="M0,${L2/2} L0,${-L2/2+6}" stroke="#0b2730" stroke-width="5" stroke-linecap="round"/><path d="M0,${L2/2} L0,${-L2/2+6}" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/><path d="M-5.5,${-L2/2+8} L0,${-L2/2-1} L5.5,${-L2/2+8}Z" fill="${c}" stroke="#0b2730" stroke-width="1.2"/></svg><b>${Math.round(s)}</b>`})}))})}
-map.on("zoomend",renderArrows);
 $("ws").addEventListener("input",e=>{ws=e.target.value===""?null:+e.target.value;saveWind();renderWind()});
 function saveWind(){try{localStorage.setItem(LS+"-wind",JSON.stringify({v:2,d:wind,s:ws}))}catch(e){}}
 const WSDEF='Copy the wind from the <a href="https://www.dmi.dk/" target="_blank" rel="noopener">DMI forecast</a>; matching spots get a yellow ring.';
@@ -638,7 +747,7 @@ function openDetail(id,fromMap){const s=allSpots().find(x=>x.id===id);if(!s)retu
   if($("dsave"))$("dsave").onclick=()=>{const{example,...rest}=s;const n={...rest,id:uid(),from:s.id,created:Date.now()};put("spots",n);openDetail(n.id,true);flash("Saved to your spots")};
   if($("dlog"))$("dlog").onclick=()=>openCatch(s.id);
   if($("dedit"))$("dedit").onclick=()=>openSpot(s);
-  if($("dphoto"))$("dphoto").onclick=()=>{setBase("photo");map.flyTo([s.lat,s.lng],Math.max(map.getZoom(),15.5),{duration:RM?0:.8});if(innerWidth<900)$("map").scrollIntoView({behavior:RM?"auto":"smooth"})};
+  if($("dphoto"))$("dphoto").onclick=()=>{map.flyTo([s.lat,s.lng],Math.max(map.getZoom(),15.5),{duration:RM?0:.8});if(innerWidth<900)$("map").scrollIntoView({behavior:RM?"auto":"smooth"})};
   renderMap(visible());
   if(fromMap){if(innerWidth<900)$("detailview").scrollIntoView({behavior:RM?"auto":"smooth"})}
   else{map.flyTo([s.lat,s.lng],Math.max(map.getZoom(),12),{duration:RM?0:.8});if(innerWidth<900)$("map").scrollIntoView({behavior:RM?"auto":"smooth"})}
@@ -726,7 +835,7 @@ $("impgo").onclick=()=>{try{const d=JSON.parse($("impt").value);let n=0;
   for(const k of["spots","catches"])for(const o of d[k]||[])if(o&&typeof o.id==="string"&&!state[k].some(x=>x.id===o.id)){put(k,o);n++}
   $("impmsg").textContent=`Imported ${n} item${n==1?"":"s"}.`}catch(e){$("impmsg").textContent="That doesn't look like data from this page."}};
 
-function render(){const v=visible();renderMap(v);renderList(v);renderCatches();renderArrows();if(wind!=="auto")renderWind()}
+function render(){const v=visible();renderMap(v);renderList(v);renderCatches();renderArrows();renderSea();if(wind!=="auto")renderWind()}
 renderStatus();render();
 
 }
