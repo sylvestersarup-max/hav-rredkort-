@@ -453,7 +453,11 @@ async function renderOffline(){const el=$("offbody");if(!el)return;
   if($("instbtn"))$("instbtn").onclick=async()=>{const p=deferredInstall;deferredInstall=null;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()}}
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(1)+" GB":b>=1e6?Math.round(b/1e6)+" MB":Math.round(b/1e3)+" kB";
 syncPhoto();renderOffline();
-if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+/* updates: check for a new version on every start and when the app comes back to the front; when a new one takes over, reload once */
+if("serviceWorker"in navigator){let had=!!navigator.serviceWorker.controller,reloaded=false;
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{});
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded&&!DL){reloaded=true;location.reload()}had=true})}
 
 $("addhere").onclick=e=>{e.stopPropagation();setAdding(false);if(LAST_POS)openSpot(null,L.latLng(LAST_POS))};
 const SECT=["N","NE","E","SE","S","SW","W","NW"];

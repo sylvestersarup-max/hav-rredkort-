@@ -1,8 +1,8 @@
 /* Havørredkort service worker: the app works offline, saved photo areas come from the "tiles-v1" cache,
    and a missing photo tile is drawn from an enlarged piece of a coarser saved one. */
-const SHELL="shell-v4",TILES="tiles-v1",RUNTIME="runtime-v1";
+const SHELL="shell-v5",TILES="tiles-v1",RUNTIME="runtime-v1";
 const FILES=["./","manifest.webmanifest","vendor/leaflet.js","vendor/leaflet.css","coast.json","photoplan.json","wind.json","icon-192.png","icon-512.png"];
-self.addEventListener("install",e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
+self.addEventListener("install",e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:"no-cache"})))).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("shell-")&&k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{const req=e.request;if(req.method!=="GET")return;const u=new URL(req.url);
   if(u.hostname==="wmts.datafordeler.dk")return e.respondWith(tile(req,u));
@@ -10,7 +10,7 @@ self.addEventListener("fetch",e=>{const req=e.request;if(req.method!=="GET")retu
   if(u.hostname==="fonts.googleapis.com"||u.hostname==="fonts.gstatic.com")return e.respondWith(swr(req));
   if(u.origin===self.location.origin)return e.respondWith(shell(req))});
 async function shell(req){const c=await caches.open(SHELL);
-  if(req.mode==="navigate"){try{const r=await fetch(req);if(r.ok)c.put("./",r.clone());return r}catch(e){return(await c.match("./"))||Response.error()}}
+  if(req.mode==="navigate"){try{const r=await fetch(req,{cache:"no-cache"});if(r.ok)c.put("./",r.clone());return r}catch(e){return(await c.match("./"))||Response.error()}}
   const hit=await c.match(req,{ignoreSearch:true});if(hit)return hit;
   return fetch(req).catch(()=>Response.error())}
 async function swr(req){const c=await caches.open(RUNTIME),hit=await c.match(req);
