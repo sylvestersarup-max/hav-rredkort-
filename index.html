@@ -107,10 +107,14 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .lay{display:flex;align-items:center;gap:10px;margin:0;padding:8px 8px;border-radius:8px;color:var(--ink);font:600 15px Archivo,sans-serif;cursor:pointer}
 .lay:hover{background:var(--bg)}.lay input{margin:0;flex:none;accent-color:var(--sea)}
 .lay small{display:block;font:400 12px/1.3 Archivo,sans-serif;color:var(--mute)}
+.lay .ico{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:#3d5a54}
+.lay .ico svg{overflow:visible}.lay .ico i{font:700 11px Archivo,sans-serif;font-style:normal;color:#fff;padding:1px 3px;border-radius:4px;border:1px solid #0b2730}
+.zkey{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 0;vertical-align:-1px;border:1px solid #0006}
+.zpop b{display:block;font-size:15px}.zpop .on{color:var(--warn);font-weight:700}.zpop .off{color:var(--ok);font-weight:700}
 .laynote{margin:6px 8px 0;font-size:12px;line-height:1.35;color:var(--mute)}.laynote:empty{display:none}
 .laynote.err{color:var(--warn)}
 .sea{pointer-events:none}.sea svg{display:block;overflow:visible;margin:auto}
-.sea b{position:absolute;left:50%;top:100%;transform:translate(-50%,-1px);font:700 11px Archivo,sans-serif;color:#fff;text-shadow:0 0 3px #000b;white-space:nowrap}
+.sea b.cur{color:#f1e2ff}.sea b{position:absolute;left:50%;top:100%;transform:translate(-50%,-1px);font:700 11px Archivo,sans-serif;color:#fff;text-shadow:0 0 3px #000b;white-space:nowrap}
 .sea i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:700 12px Archivo,sans-serif;font-style:normal;color:#fff;padding:1px 5px;border-radius:6px;border:1.5px solid #0b2730;white-space:nowrap;box-shadow:0 1px 3px #0006}
 .sea.both i{top:auto;bottom:100%;transform:translate(-50%,2px)}
 .basenote{max-width:220px;background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.35;box-shadow:0 2px 8px #0003}
@@ -364,6 +368,28 @@ for(const[n,la,ln,sea]of PLACES)L.marker([la,ln],{interactive:false,keyboard:fal
 map.createPane("lowres").style.zIndex=440;map.getPane("lowres").style.pointerEvents="none";
 map.createPane("ortho").style.zIndex=450;map.getPane("ortho").style.pointerEvents="none";
 map.createPane("zones").style.zIndex=460;map.getPane("zones").style.pointerEvents="none";
+map.createPane("fzones").style.zIndex=455;
+/* official protection zones (fredningsbælter) from Fiskeristyrelsen's map service; sw.js keeps a copy for offline use */
+const FZ_URL="https://services-eu1.arcgis.com/c3o7qz6F0HswtuVz/arcgis/rest/services/Fredningsb%C3%A6lter/FeatureServer/0/query?where=1%3D1&outFields=NAVN,FREDNINGSP,PeriodeTyp,BEMARKNING&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.00003&resultRecordCount=2000&f=geojson";
+const FZ_SRC='Protection zones: <a href="https://lbst.maps.arcgis.com/apps/webappviewer/index.html?id=f8ec46e4026e491bb92267ffccd893f7" target="_blank" rel="noopener">Fiskeristyrelsen</a>';
+let fzLayer=null,fzLoading=false,fzErr=false;
+function zoneKind(p){const t=String(p.FREDNINGSP||"").toLowerCase(),y=String(p.PeriodeTyp??"");
+  if(/^hel/.test(t)||y==="1"&&!/sær/.test(t))return"year";
+  if(/^halv/.test(t)||/16\. september\s*[-–]\s*15\. marts/.test(t)||y==="2")return"half";return"special"}
+function zoneOn(kind,d=new Date()){const v=(d.getMonth()+1)*100+d.getDate();return kind==="year"?true:kind==="half"?(v>=916||v<=315):null}
+async function loadZones(){if(fzLayer||fzLoading)return;fzLoading=true;
+  try{const r=await fetch(FZ_URL);if(!r.ok)throw 0;const g=await r.json();if(!g.features?.length)throw 0;
+    const ren=L.canvas({pane:"fzones"});
+    fzLayer=L.geoJSON(g,{renderer:ren,pane:"fzones",style:f=>{const k=zoneKind(f.properties||{}),c=ZCOL[k],on=zoneOn(k)!==false;
+      return{color:c,weight:2.2,opacity:.95,fillColor:c,fillOpacity:on?.38:.15,dashArray:on?null:"6 5"}},
+      onEachFeature:(f,l)=>{const p=f.properties||{},k=zoneKind(p),on=zoneOn(k);
+        l.bindPopup(`<div class="zpop"><b>${esc(p.NAVN||"Protection zone")}</b>${esc(p.FREDNINGSP||"")}<br>${on===true?'<span class="on">Closed to fishing now</span>':on===false?'<span class="off">Open now (closed 16 Sep–15 Mar)</span>':"Special rules – check the official text"}${p.BEMARKNING?`<br><small>${esc(p.BEMARKNING)}</small>`:""}<br><small>Source: Fiskeristyrelsen. Check signs on site.</small></div>`);
+        l.on("click",e=>{if(adding){l.closePopup();}})}});
+    fzErr=false;syncZones()}
+  catch(e){fzErr=true}finally{fzLoading=false}}
+function syncZones(){if(!F.zones){if(fzLayer&&map.hasLayer(fzLayer))map.removeLayer(fzLayer);map.attributionControl.removeAttribution(FZ_SRC);return}
+  if(!fzLayer){loadZones();return}if(!map.hasLayer(fzLayer)){fzLayer.addTo(map);map.attributionControl.addAttribution(FZ_SRC)}}
+addEventListener("online",()=>{if(F.zones&&!fzLayer)loadZones()});
 const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),spotLayer=L.layerGroup().addTo(map);
 
 /* detailed coastline: delta-encoded rings, x/y in 1e-4 degrees, from OpenStreetMap land polygons */
@@ -382,13 +408,20 @@ let KEY="";try{KEY=localStorage.getItem(LS+"-key")||""}catch(e){}
 const WMTS="https://wmts.datafordeler.dk/GeoDanmarkOrto/orto_foraar_webm/1.0.0/WMTS/orto_foraar_webm/default/DFD_GoogleMapsCompatible/";
 const tileUrl=(z,x,y)=>`${WMTS}${z}/${y}/${x}.jpg?apikey=${encodeURIComponent(KEY)}`;
 const ORTHO_ATTR='Aerial photo: GeoDanmark spring orthophoto, Klimadatastyrelsen, via <a href="https://datafordeler.dk/" target="_blank" rel="noopener">Datafordeler</a> (<a href="https://www.sdfe.dk/Media/638052180760639799/Vilk%C3%A5r%20for%20brug%20af%20frie%20geografiske%20data,%20opdateret%20november%202022.pdf" target="_blank" rel="noopener">terms</a>)';
-/* Datafordeler fills water outside the photo flight with pure white: those pixels are made see-through so the
-   low-res Sentinel-2 picture underneath shows instead. If the tile server ever stops allowing CORS, tiles are shown as they come. */
+/* Datafordeler fills water outside the photo flight with white, and some water blocks come out almost black.
+   Both are made see-through so the low-res Sentinel-2 picture underneath shows instead:
+   - white: only when a tile has a white patch or seam (at least 150 pure-white pixels), with a soft edge so no white line is left;
+   - near-black: only when over a third of the tile is near-black, fading out between brightness 20 and 44.
+   If the tile server ever stops allowing CORS, tiles are shown as they come. */
 let ORTHO_CORS=true;
-function clearWhite(g){const d=g.getImageData(0,0,256,256),a=d.data;let n=0;
-  for(let i=0;i<a.length;i+=4)if(a[i]>=248&&a[i+1]>=248&&a[i+2]>=248)n++;
-  if(n<1300)return; // under 2 % white: roofs or surf, not a gap in the photo
-  for(let i=0;i<a.length;i+=4)if(a[i]>=248&&a[i+1]>=248&&a[i+2]>=248)a[i+3]=0;
+function clearWhite(g){const d=g.getImageData(0,0,256,256),a=d.data;let w=0,k=0;
+  for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b),mx=Math.max(r,G,b);
+    if(mn>=248)w++;if(mx<26)k++}
+  const doW=w>=150,doK=k>=21800;if(!doW&&!doK)return;
+  for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b),mx=Math.max(r,G,b);let al=255;
+    if(doW&&mx-mn<16&&mn>=226)al=mn>=246?0:Math.round((246-mn)/20*255);
+    if(doK&&mx<44)al=Math.min(al,mx<=20?0:Math.round((mx-20)/24*255));
+    if(al<255)a[i+3]=al}
   g.putImageData(d,0,0)}
 const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
   createTile(c,done){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
@@ -408,14 +441,21 @@ const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6
 const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:6,attribution:ORTHO_ATTR,keepBuffer:1});
 let tileErrs=0;photo.on("tileerror",()=>{if(++tileErrs===12)noteUpdate()});photo.on("tileload",()=>{if(tileErrs){tileErrs=0;noteUpdate()}});
 /* layer menu (top right): wind, sea current, water temperature and protection zones can be switched on and off */
+/* sea current arrows are purple double chevrons, so they can't be mistaken for the thin white–red wind arrows */
+function chev(L2,c){const h=-L2/2,k=h+8,o="#0b2730";const v=y=>`M-6,${y+6} L0,${y} L6,${y+6}`,d=v(h)+" "+v(k)+(L2>26?" "+v(k+8):"");
+  return `<path d="${d}" fill="none" stroke="${o}" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`}
 let LAY={arrows:true,zones:true,current:false,temp:false,open:false};
 try{Object.assign(LAY,JSON.parse(localStorage.getItem(LS+"-layers")||"{}"))}catch(e){}
 F.arrows=LAY.arrows;F.zones=LAY.zones;
 const saveLay=()=>{try{localStorage.setItem(LS+"-layers",JSON.stringify(LAY))}catch(e){}};
-const LAYERS=[["arrows","Wind","DMI forecast, arrows point where it blows (m/s)"],["current","Sea current","DMI ocean model, surface (m/s)"],["temp","Water temperature","DMI ocean model, surface (°C)"],["zones","Protection zones","500 m around stream mouths"]];
+const ZCOL={year:"#e0312f",half:"#1f6fd1",special:"#e2b400"};
+const LAYERS=[["arrows","Wind","Thin line arrow, points where the wind blows. Number: m/s",`<svg width="24" height="24" viewBox="-12 -12 24 24" style="transform:rotate(45deg)">${"<path d='M0,9 L0,-4' stroke='#0b2730' stroke-width='5' stroke-linecap='round'/><path d='M0,9 L0,-4' stroke='#fff' stroke-width='2.6' stroke-linecap='round'/><path d='M-5,-3 L0,-11 L5,-3Z' fill='#fff' stroke='#0b2730' stroke-width='1.2'/>"}</svg>`],
+  ["current","Sea current","Purple chevrons, point where the water flows. Number: m/s",`<svg width="24" height="24" viewBox="-12 -12 24 24" style="transform:rotate(45deg)">${chev(20,"#b46bff")}</svg>`],
+  ["temp","Water temperature","Coloured box at the water surface, °C",`<i style="background:#22a5a0">8°</i>`],
+  ["zones","Protection zones",`<span class="zkey" style="background:${ZCOL.year}"></span>all year <span class="zkey" style="background:${ZCOL.half}"></span>16 Sep–15 Mar <span class="zkey" style="background:${ZCOL.special}"></span>special. Tap a zone for details`,`<svg width="22" height="22" viewBox="0 0 22 22"><path d="M2 2h18v18H2z" fill="${ZCOL.year}" fill-opacity=".5" stroke="${ZCOL.year}" stroke-width="2"/></svg>`]];
 const LayCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div","laymenu");
   d.innerHTML=`<button type="button" class="laybtn" id="laybtn" aria-expanded="false" aria-controls="laypanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Layers<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-  <div class="laypanel" id="laypanel" hidden>${LAYERS.map(([k,t,h])=>`<label class="lay"><input type="checkbox" data-l="${k}"${LAY[k]?" checked":""}><span>${t}<small>${h}</small></span></label>`).join("")}<p class="laynote" id="seanote" aria-live="polite"></p></div>
+  <div class="laypanel" id="laypanel" hidden>${LAYERS.map(([k,t,h,ic])=>`<label class="lay"><input type="checkbox" data-l="${k}"${LAY[k]?" checked":""}><span class="ico" aria-hidden="true">${ic}</span><span>${t}<small>${h}</small></span></label>`).join("")}<p class="laynote" id="seanote" aria-live="polite"></p></div>
   <div class="basenote" id="basenote" aria-live="polite"></div>`;
   L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
   d.querySelector("#laybtn").onclick=()=>setLayOpen(!LAY.open);
@@ -640,7 +680,7 @@ function seaAt(d,ll){if(ll.lng<Math.min(d.xs[0],d.xs[d.xs.length-1])||ll.lng>Mat
     ll.lat<Math.min(d.ys[0],d.ys[d.ys.length-1])||ll.lat>Math.max(d.ys[0],d.ys[d.ys.length-1]))return null;
   const xi=nearIdx(d.xs,ll.lng),yi=nearIdx(d.ys,ll.lat),u=d.u?.(yi,xi),v=d.v?.(yi,xi),t=d.temp?.(yi,xi);
   return u==null&&t==null?null:{u,v,t}}
-function curColor(s){return s<.1?"#cfd8dc":s<.25?"#7fe3ff":s<.5?"#5cf2a8":s<.8?"#ffe14d":"#ff7a4d"}
+function curColor(s){return s<.1?"#e6d4ff":s<.25?"#c99bff":s<.5?"#b46bff":s<.8?"#e05cff":"#ff3fb4"}
 function tempColor(t){return t<3?"#2f5fd0":t<6?"#2f8fd0":t<9?"#22a5a0":t<12?"#5aa84a":t<15?"#c99a1e":t<18?"#e0782a":"#d0453a"}
 function setSeaNote(m,err){const n=$("seanote");if(n){n.textContent=m;n.classList.toggle("err",!!err)}}
 function renderSea(){seaLayer.clearLayers();const on=LAY.current||LAY.temp;
@@ -653,7 +693,7 @@ function renderSea(){seaLayer.clearLayers();const on=LAY.current||LAY.temp;
   const both=LAY.current&&LAY.temp;let shown=0;
   for(const ll of gridLL(.5)){const p=seaAt(SEA.d,ll);if(!p)continue;let html="",cls="sea";
     if(LAY.current&&p.u!=null&&p.v!=null){const sp=Math.hypot(p.u,p.v),dg=Math.atan2(p.u,p.v)*180/Math.PI;
-      html+=arrow(dg,12+Math.min(sp,1)*24,curColor(sp),2.2)+`<b>${sp.toFixed(sp<1?2:1)}</b>`}
+      html+=`<svg width="40" height="40" viewBox="-20 -20 40 40" style="transform:rotate(${dg}deg)">${chev(16+Math.min(sp,1)*16,curColor(sp))}</svg><b class="cur">${sp.toFixed(sp<1?2:1)}</b>`}
     if(LAY.temp&&p.t!=null){html+=`<i style="background:${tempColor(p.t)}">${p.t.toFixed(1)}°</i>`;if(both&&html.includes("<svg"))cls+=" both"}
     if(!html)continue;shown++;
     seaLayer.addLayer(L.marker(ll,{interactive:false,keyboard:false,zIndexOffset:-1000,icon:L.divIcon({className:cls,iconSize:[40,40],iconAnchor:[20,20],html})}))}
@@ -835,7 +875,7 @@ $("impgo").onclick=()=>{try{const d=JSON.parse($("impt").value);let n=0;
   for(const k of["spots","catches"])for(const o of d[k]||[])if(o&&typeof o.id==="string"&&!state[k].some(x=>x.id===o.id)){put(k,o);n++}
   $("impmsg").textContent=`Imported ${n} item${n==1?"":"s"}.`}catch(e){$("impmsg").textContent="That doesn't look like data from this page."}};
 
-function render(){const v=visible();renderMap(v);renderList(v);renderCatches();renderArrows();renderSea();if(wind!=="auto")renderWind()}
+function render(){const v=visible();renderMap(v);syncZones();renderList(v);renderCatches();renderArrows();renderSea();if(wind!=="auto")renderWind()}
 renderStatus();render();
 
 }

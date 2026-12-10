@@ -1,6 +1,6 @@
 /* Havørredkort service worker: the app works offline, saved photo areas come from the "tiles-v1" cache,
    and a missing photo tile is drawn from an enlarged piece of a coarser saved one. */
-const SHELL="shell-v8",TILES="tiles-v1",RUNTIME="runtime-v1";
+const SHELL="shell-v9",TILES="tiles-v1",RUNTIME="runtime-v1";
 const FILES=["./","manifest.webmanifest","vendor/leaflet.js","vendor/leaflet.css","coast.json","photoplan.json","wind.json","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:"no-cache"})))).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("shell-")&&k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -8,6 +8,7 @@ self.addEventListener("fetch",e=>{const req=e.request;if(req.method!=="GET")retu
   if(u.hostname==="wmts.datafordeler.dk")return e.respondWith(tile(req,u));
   if(u.hostname==="tiles.maps.eox.at")return e.respondWith(lowres(req,u));
   if(u.hostname==="fonts.googleapis.com"||u.hostname==="fonts.gstatic.com")return e.respondWith(swr(req));
+  if(u.hostname==="services-eu1.arcgis.com")return e.respondWith(swr(req)); // protection zones: last copy works offline
   if(u.origin===self.location.origin)return e.respondWith(shell(req))});
 async function shell(req){const c=await caches.open(SHELL);
   if(req.mode==="navigate"){try{const r=await fetch(req,{cache:"no-cache"});if(r.ok)c.put("./",r.clone());return r}catch(e){return(await c.match("./"))||Response.error()}}
