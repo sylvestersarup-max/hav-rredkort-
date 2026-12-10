@@ -32,8 +32,8 @@ a{color:var(--acc2)}
 .chip{border-radius:999px;padding:5px 12px;font-size:14px;background:#ffffff22;color:#fff;white-space:nowrap}
 .chip.hot{background:var(--acc);font-weight:600}
 .main{display:grid;grid-template-columns:400px minmax(0,1fr);height:calc(100vh - 70px);min-height:560px}
-#map{height:100%;background:var(--sea2)}
-.leaflet-container{background:var(--sea2);font:inherit}
+#map{height:100%;background:#123543}
+.leaflet-container{background:#123543;font:inherit}
 .side{border-right:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;overflow:hidden}
 .pad{padding:14px 16px;border-bottom:1px solid var(--line)}
 .scrolly{overflow:auto;flex:1}
@@ -94,7 +94,7 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .mapwrap{position:relative;min-height:0}
 .loading{position:absolute;z-index:1000;bottom:28px;left:12px;background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 2px 8px #0003}
 .warrow{pointer-events:none}.warrow svg{display:block;overflow:visible}.warrow b{position:absolute;left:50%;top:100%;transform:translate(-50%,-2px);font:700 11px Archivo,sans-serif;color:#fff;text-shadow:0 0 3px #0009;white-space:nowrap}
-.place{font:700 13px "Archivo Narrow",sans-serif;color:#6b5d3c;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none}
+.place{font:700 13px "Archivo Narrow",sans-serif;color:#f4efe0;text-shadow:0 0 3px #000a,0 0 1px #000;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none}
 .place.sea{color:#d6ecef;font-style:italic;font-weight:500}
 .leaflet-tooltip{font:600 13px Archivo,sans-serif}
 .leaflet-control-zoom a,.leaflet-control-scale-line{background:var(--card)!important;color:var(--ink)!important}
@@ -362,7 +362,7 @@ const coarse=LAND.split("|").map(r=>[r.split(" ").map(p=>{const[x,y]=p.split(","
 let landLayer=L.polygon(coarse,{weight:1,interactive:false}).addTo(map);
 const probe=document.createElement("i");probe.hidden=true;document.body.append(probe);
 const cssColor=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
-function paintLand(){landLayer.setStyle({fillColor:cssColor("--land")||"#ece2c8",fillOpacity:1,color:cssColor("--shore")||"#8f7d52"})}
+function paintLand(){landLayer.setStyle({fillColor:"#6e7560",fillOpacity:1,color:"#565c49"})}
 paintLand();
 for(const[n,la,ln,sea]of PLACES)L.marker([la,ln],{interactive:false,keyboard:false,icon:L.divIcon({className:"place"+(sea?" sea":""),html:esc(n),iconSize:null})}).addTo(map);
 map.createPane("lowres").style.zIndex=440;map.getPane("lowres").style.pointerEvents="none";
@@ -387,9 +387,11 @@ async function loadZones(){if(fzLayer||fzLoading)return;fzLoading=true;
         l.on("click",e=>{if(adding){l.closePopup();}})}});
     fzErr=false;syncZones()}
   catch(e){fzErr=true}finally{fzLoading=false}}
-function syncZones(){if(!F.zones){if(fzLayer&&map.hasLayer(fzLayer))map.removeLayer(fzLayer);map.attributionControl.removeAttribution(FZ_SRC);return}
+const ZONE_MIN=11;
+function syncZones(){if(!F.zones||map.getZoom()<ZONE_MIN){if(fzLayer&&map.hasLayer(fzLayer))map.removeLayer(fzLayer);map.attributionControl.removeAttribution(FZ_SRC);return}
   if(!fzLayer){loadZones();return}if(!map.hasLayer(fzLayer)){fzLayer.addTo(map);map.attributionControl.addAttribution(FZ_SRC)}}
 addEventListener("online",()=>{if(F.zones&&!fzLayer)loadZones()});
+map.on("zoomend",syncZones);
 const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),spotLayer=L.layerGroup().addTo(map);
 
 /* detailed coastline: delta-encoded rings, x/y in 1e-4 degrees, from OpenStreetMap land polygons */
@@ -462,13 +464,14 @@ function tintWater(g){const[sr,sg,sb]=seaDrawn;const d=g.getImageData(0,0,256,25
   g.putImageData(d,0,0)}
 const S2Layer=L.TileLayer.extend({createTile(c,done){const cv=document.createElement("canvas"),z=this._getZoomForUrl();cv.width=cv.height=256;cv.setAttribute("role","presentation");
   let i=0;const load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
-    im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);if(cors)try{tintWater(g)}catch(e){}done(null,cv)};
+    im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);if(cors&&z>=PHOTO_MIN)try{tintWater(g)}catch(e){}done(null,cv)};
     im.onerror=e=>{if(cors)return load(false);i++;if(i<S2Y.length)load(true);else done(e,cv)};
     im.src=s2Url(S2Y[i],z,c.x,c.y)};
   load(true);return cv}});
 const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:1,
   attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'});
-const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:6,attribution:ORTHO_ATTR,keepBuffer:1});
+const PHOTO_MIN=12;
+const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:PHOTO_MIN,attribution:ORTHO_ATTR,keepBuffer:1});
 let tileErrs=0;photo.on("tileerror",()=>{if(++tileErrs===12)noteUpdate()});photo.on("tileload",()=>{if(tileErrs){tileErrs=0;noteUpdate()}});
 /* layer menu (top right): wind, sea current, water temperature and protection zones can be switched on and off */
 /* sea current arrows are purple double chevrons, so they can't be mistaken for the thin white–red wind arrows */
@@ -482,7 +485,7 @@ const ZCOL={year:"#e0312f",half:"#1f6fd1",special:"#e2b400"};
 const LAYERS=[["arrows","Wind","Thin line arrow, points where the wind blows. Number: m/s",`<svg width="24" height="24" viewBox="-12 -12 24 24" style="transform:rotate(45deg)">${"<path d='M0,9 L0,-4' stroke='#0b2730' stroke-width='5' stroke-linecap='round'/><path d='M0,9 L0,-4' stroke='#fff' stroke-width='2.6' stroke-linecap='round'/><path d='M-5,-3 L0,-11 L5,-3Z' fill='#fff' stroke='#0b2730' stroke-width='1.2'/>"}</svg>`],
   ["current","Sea current","Purple chevrons, point where the water flows. Number: m/s",`<svg width="24" height="24" viewBox="-12 -12 24 24" style="transform:rotate(45deg)">${chev(20,"#b46bff")}</svg>`],
   ["temp","Water temperature","Coloured box at the water surface, °C",`<i style="background:#22a5a0">8°</i>`],
-  ["zones","Protection zones",`<span class="zkey" style="background:${ZCOL.year}"></span>all year <span class="zkey" style="background:${ZCOL.half}"></span>16 Sep–15 Mar <span class="zkey" style="background:${ZCOL.special}"></span>special. Tap a zone for details`,`<svg width="22" height="22" viewBox="0 0 22 22"><path d="M2 2h18v18H2z" fill="${ZCOL.year}" fill-opacity=".5" stroke="${ZCOL.year}" stroke-width="2"/></svg>`]];
+  ["zones","Protection zones",`<span class="zkey" style="background:${ZCOL.year}"></span>all year <span class="zkey" style="background:${ZCOL.half}"></span>16 Sep–15 Mar <span class="zkey" style="background:${ZCOL.special}"></span>special. Shown when zoomed in; tap a zone for details`,`<svg width="22" height="22" viewBox="0 0 22 22"><path d="M2 2h18v18H2z" fill="${ZCOL.year}" fill-opacity=".5" stroke="${ZCOL.year}" stroke-width="2"/></svg>`]];
 const LayCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div","laymenu");
   d.innerHTML=`<button type="button" class="laybtn" id="laybtn" aria-expanded="false" aria-controls="laypanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Layers<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   <div class="laypanel" id="laypanel" hidden>${LAYERS.map(([k,t,h,ic])=>`<label class="lay"><input type="checkbox" data-l="${k}"${LAY[k]?" checked":""}><span class="ico" aria-hidden="true">${ic}</span><span>${t}<small>${h}</small></span></label>`).join("")}<p class="laynote" id="seanote" aria-live="polite"></p></div>
