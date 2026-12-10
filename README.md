@@ -11,6 +11,9 @@ areas saved for offline use on the beach.
 3. In the app, under **Aerial photos & offline**, paste your Datafordeler API key. It is stored only on the phone.
 
 ## Data and privacy
+- Spots and catches can sync to a **separate private repository** (e.g. `havorredkort-data`, file `spots.json`) with a
+  fine-grained token limited to that repository (*Contents: Read and write*). The token is stored only in the browser;
+  nothing personal is ever stored in this public repository.
 - No API key, spots or catches are stored in this repository. Spots and catches live in the phone's browser storage;
   use **Copy all data** for backups and **Import** to move them between devices.
 - Coastline © OpenStreetMap contributors (ODbL). Aerial photos: GeoDanmark / Klimadatastyrelsen via Datafordeler.

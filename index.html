@@ -182,7 +182,13 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
       <div class="card" id="offbody"><p class="hint" style="margin:0">Loading…</p></div>
       <h2 style="margin-top:32px">Backup</h2>
       <div class="card">
-        <p class="hint" style="margin-top:0" id="savemode">Saved on this phone only – press Copy all data now and then and keep it somewhere safe. To bring spots from the Claude map, copy there and Import here.</p>
+        <p class="hint" style="margin-top:0" id="savemode">Saved on this device only.</p>
+        <h3 style="margin:14px 0 4px">Sync with GitHub (private)</h3>
+        <p class="hint" id="ghstat" aria-live="polite" style="margin-top:0">Not set up.</p>
+        <label for="ghrepo">Private repository</label><input id="ghrepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="your-name/havorredkort-data">
+        <label for="ghtok" style="margin-top:8px;display:block">Token</label><input id="ghtok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+        <div class="row" style="margin-top:8px"><button class="btn pri" id="ghsave" type="button">Save and sync</button><button class="btn ghost" id="ghnow" type="button">Sync now</button><button class="btn ghost" id="ghoff" type="button">Forget token</button></div>
+        <p class="hint">The token is stored only in this browser. Make it on GitHub with access to this one repository and <i>Contents: Read and write</i>.</p>
         <div class="row"><button class="btn" id="copyb" type="button">Copy all data</button><button class="btn ghost" id="impb" type="button">Import…</button></div>
         <div id="impbox" hidden>
           <label for="impt">Paste data copied from this page</label>
@@ -286,10 +292,54 @@ const regionOf=s=>s.region||guessRegion(s.lat,s.lng);
 
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
 const path=k=>"data/users/"+uidUser+"/lists/"+k;
-async function put(kind,obj){const a=state[kind],i=a.findIndex(x=>x.id===obj.id);if(i>=0)a[i]=obj;else a.push(obj);saveLocal();render();
-  if(db)try{await db.collection(path(kind)).doc(obj.id).set(obj)}catch(e){flash("Could not save online – kept on this device")}}
-async function del(kind,id){state[kind]=state[kind].filter(x=>x.id!==id);saveLocal();render();
+async function put(kind,obj){obj._t=Date.now();const a=state[kind],i=a.findIndex(x=>x.id===obj.id);if(i>=0)a[i]=obj;else a.push(obj);saveLocal();render();
+  ghSoon();if(db)try{await db.collection(path(kind)).doc(obj.id).set(obj)}catch(e){flash("Could not save online – kept on this device")}}
+async function del(kind,id){state[kind]=state[kind].filter(x=>x.id!==id);(state.del||(state.del={}))[id]=Date.now();saveLocal();render();ghSoon();
   if(db)try{await db.collection(path(kind)).doc(id).delete()}catch(e){}}
+
+/* GitHub sync: spots and catches are kept in spots.json in the user's own PRIVATE repository, using a fine-grained token
+   that is stored only in this browser. Each item carries _t (last change); deletions are kept in state.del so they
+   don't come back from another device. The newest change wins. */
+let GH={repo:"",token:""};try{GH=Object.assign(GH,JSON.parse(localStorage.getItem(LS+"-gh")||"{}"))}catch(e){}
+if(!GH.repo&&/\.github\.io$/.test(location.hostname))GH.repo=location.hostname.split(".")[0]+"/havorredkort-data";
+const plural=(n,a,b=a+"s")=>n+" "+(n===1?a:b);
+let ghBusy=false,ghAgain=false,ghTimer=0,ghLast=0,ghMsg="";
+const b64e=t=>{const b=new TextEncoder().encode(t);let o="";for(let i=0;i<b.length;i+=8192)o+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(o)};
+const b64d=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,"")),c=>c.charCodeAt(0)));
+const ghData=()=>({v:1,spots:state.spots,catches:state.catches,del:state.del||{}});
+function ghSoon(){if(!GH.token)return;clearTimeout(ghTimer);ghTimer=setTimeout(ghSync,2000)}
+function ghStatus(m){ghMsg=m;const e=$("ghstat");if(e)e.textContent=m;const h=$("savemode");
+  if(h)h.textContent=GH.token?"Spots and catches are saved on this device and synced to your private GitHub repository.":"Saved on this device only – set up GitHub sync below so your spots are safe and also on your laptop."}
+function ghMerge(r){let changed=false;const D=state.del||(state.del={});
+  for(const[id,t]of Object.entries(r.del||{}))if(!(D[id]>=t)){D[id]=t;changed=true}
+  for(const k of["spots","catches"]){const m=new Map(state[k].map(o=>[o.id,o]));
+    for(const o of r[k]||[]){if(!o||typeof o.id!=="string")continue;const l=m.get(o.id);if(!l||(o._t||0)>(l._t||0)){m.set(o.id,o);changed=true}}
+    const out=[...m.values()].filter(o=>!(D[o.id]>=(o._t||0)));if(out.length!==m.size)changed=true;
+    if(changed)state[k]=out}
+  return changed}
+async function ghSync(){if(!GH.token||!GH.repo)return;if(ghBusy){ghAgain=true;return}
+  if(!navigator.onLine){ghStatus("Offline – changes will sync when you're online again.");return}
+  ghBusy=true;ghStatus("Syncing…");
+  const url=`https://api.github.com/repos/${GH.repo}/contents/spots.json`,H={Authorization:"Bearer "+GH.token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
+  try{for(let tries=0;tries<3;tries++){
+      const g=await fetch(url,{headers:H,cache:"no-store"});
+      if(g.status===401)throw new Error("The token doesn't work any more – make a new one on GitHub and paste it here.");
+      if(g.status===403||(g.status===404&&tries===0&&!(await fetch(`https://api.github.com/repos/${GH.repo}`,{headers:H,cache:"no-store"})).ok))
+        throw new Error(`The token can't reach ${GH.repo} – check the repository name and that the token has Contents: Read and write for it.`);
+      let sha=null,remote={};
+      if(g.ok){const j=await g.json();sha=j.sha;try{remote=JSON.parse(b64d(j.content||""))}catch(e){remote={}}}
+      else if(g.status!==404)throw new Error("GitHub answered "+g.status+" – try again later.");
+      if(ghMerge(remote)){saveLocal();render()}
+      const mine=JSON.stringify(ghData(),null,1);
+      if(sha&&mine===JSON.stringify({v:1,spots:remote.spots||[],catches:remote.catches||[],del:remote.del||{}},null,1))break;
+      const p=await fetch(url,{method:"PUT",headers:H,body:JSON.stringify({message:`Update spots (${state.spots.length} spots, ${state.catches.length} catches)`,content:b64e(mine),...(sha?{sha}:{})})});
+      if(p.ok)break;if(p.status===409||p.status===422)continue;
+      throw new Error(p.status===403||p.status===404?"The token can read but not write – give it Contents: Read and write.":"GitHub answered "+p.status+" – try again later.")}
+    ghLast=Date.now();ghStatus("Synced "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+" · "+plural(state.spots.length,"spot")+", "+plural(state.catches.length,"catch","catches"))}
+  catch(e){ghStatus(e instanceof TypeError?"Couldn't reach GitHub – will try again.":e.message)}
+  finally{ghBusy=false;if(ghAgain){ghAgain=false;ghSoon()}}}
+addEventListener("online",()=>ghSync());
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&Date.now()-ghLast>30000)ghSync()});
 
 /* map */
 const map=L.map("map",{zoomSnap:.25,minZoom:6,maxZoom:19,maxBounds:[[53.6,6.5],[58.4,16.2]],preferCanvas:true}).fitBounds([[54.55,8.0],[57.75,15.2]]);
@@ -650,6 +700,16 @@ let tt,undoFn;
 function flash(msg,undo){$("toastmsg").textContent=msg;undoFn=undo;$("undo").hidden=!undo;$("toast").style.display="flex";clearTimeout(tt);tt=setTimeout(()=>$("toast").style.display="none",undo?6000:3000)}
 $("undo").onclick=()=>{undoFn?.();$("toast").style.display="none"};
 
+function ghForm(){$("ghrepo").value=GH.repo;$("ghtok").value="";$("ghtok").placeholder=GH.token?"Saved – paste a new token to replace it":"github_pat_…";
+  for(const b of["ghnow","ghoff"])$(b).style.display=GH.token?"":"none";if(!GH.token)ghStatus("Not set up – spots are only on this device.");else ghStatus(ghMsg||"Ready.")}
+const ghKeep=()=>{try{localStorage.setItem(LS+"-gh",JSON.stringify(GH))}catch(e){}};
+$("ghsave").onclick=()=>{const r=$("ghrepo").value.trim().replace(/^https:\/\/github\.com\//,"").replace(/\/+$/,""),t=$("ghtok").value.trim();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(r))return ghStatus("Write the repository as owner/name, e.g. your-name/havorredkort-data.");
+  if(!t&&!GH.token)return ghStatus("Paste your token first.");
+  GH.repo=r;if(t)GH.token=t;ghKeep();ghForm();ghSync()};
+$("ghnow").onclick=()=>ghSync();
+$("ghoff").onclick=()=>{GH.token="";ghKeep();ghMsg="";ghForm();flash("Token removed from this device – your data stays in the repository")};
+ghForm();if(GH.token)ghSync();
 $("copyb").onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(state));flash("Copied – paste it somewhere safe")}catch(e){flash("Copy was blocked by the browser")}};
 $("impb").onclick=()=>{$("impbox").hidden=!$("impbox").hidden};
 $("impgo").onclick=()=>{try{const d=JSON.parse($("impt").value);let n=0;
