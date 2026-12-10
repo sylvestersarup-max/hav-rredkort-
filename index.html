@@ -19,7 +19,7 @@
    LAYOUT: slim top bar; guide panel left (search, filters, list or spot page), map right; stacked map-first under 900px. */
 :root{color-scheme:light;
 --bg:#f7f6f2;--ink:#13221f;--mute:#566662;
---sea:#1d5f6e;--sea2:#2f7787;--land:#ece2c8;--shore:#8f7d52;
+--sea:#1d5f6e;
 --card:#ffffff;--line:#dcd8cc;--acc:#e2632b;--acc2:#b8441a;
 --ok:#1f7a4d;--warn:#a3391a}
 *{box-sizing:border-box;min-width:0}
@@ -32,7 +32,7 @@ a{color:var(--acc2)}
 .chip{border-radius:999px;padding:5px 12px;font-size:14px;background:#ffffff22;color:#fff;white-space:nowrap}
 .chip.hot{background:var(--acc);font-weight:600}
 .main{display:grid;grid-template-columns:400px minmax(0,1fr);height:calc(100vh - 70px);min-height:560px}
-#map{height:100%;background:#123543}
+#map{height:100%}
 .leaflet-container{background:#123543;font:inherit}
 .side{border-right:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;overflow:hidden}
 .pad{padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -291,10 +291,13 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LS="seatrout-map-v1";
 let state={spots:[],catches:[]};
-let wind=null,ws=null,db=null,uidUser=null,adding=false,editing=null,selId=null,spotWinds=[];
-let F={q:"",region:null,wind:false,mine:false,zones:true,arrows:true};
+let wind="auto",ws=null,adding=false,editing=null,selId=null,spotWinds=[];
+let F={q:"",region:null,wind:false,mine:false};
 let WIND=null,wIdx=0;
-wind="auto";
+/* map layer menu: which layers are on, and whether the menu is open */
+let LAY={arrows:true,zones:true,current:false,temp:false,open:false};
+try{Object.assign(LAY,JSON.parse(localStorage.getItem(LS+"-layers")||"{}"))}catch(e){}
+const saveLay=()=>{try{localStorage.setItem(LS+"-layers",JSON.stringify(LAY))}catch(e){}};
 try{const w=JSON.parse(localStorage.getItem(LS+"-wind")||"null");if(w&&w.v===2){wind=w.d;ws=w.s}}catch(e){}
 try{const s=JSON.parse(localStorage.getItem(LS)||"null");if(s&&Array.isArray(s.spots))state=s}catch(e){}
 
@@ -304,11 +307,8 @@ function closed(dateStr,sp){const v=md(dateStr);if(isBornholm(sp))return v>=916|
 const regionOf=s=>s.region||guessRegion(s.lat,s.lng);
 
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
-const path=k=>"data/users/"+uidUser+"/lists/"+k;
-async function put(kind,obj){obj._t=Date.now();const a=state[kind],i=a.findIndex(x=>x.id===obj.id);if(i>=0)a[i]=obj;else a.push(obj);saveLocal();render();
-  ghSoon();if(db)try{await db.collection(path(kind)).doc(obj.id).set(obj)}catch(e){flash("Could not save online – kept on this device")}}
-async function del(kind,id){state[kind]=state[kind].filter(x=>x.id!==id);(state.del||(state.del={}))[id]=Date.now();saveLocal();render();ghSoon();
-  if(db)try{await db.collection(path(kind)).doc(id).delete()}catch(e){}}
+function put(kind,obj){obj._t=Date.now();const a=state[kind],i=a.findIndex(x=>x.id===obj.id);if(i>=0)a[i]=obj;else a.push(obj);saveLocal();render();ghSoon()}
+function del(kind,id){state[kind]=state[kind].filter(x=>x.id!==id);(state.del||(state.del={}))[id]=Date.now();saveLocal();render();ghSoon()}
 
 /* GitHub sync: spots and catches are kept in spots.json in the user's own PRIVATE repository, using a fine-grained token
    that is stored only in this browser. Each item carries _t (last change); deletions are kept in state.del so they
@@ -359,11 +359,9 @@ const map=L.map("map",{zoomSnap:.25,minZoom:6,maxZoom:19,maxBounds:[[53.6,6.5],[
 map.attributionControl.setPrefix("").addAttribution('Coastline © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors');
 L.control.scale({imperial:false}).addTo(map);
 const coarse=LAND.split("|").map(r=>[r.split(" ").map(p=>{const[x,y]=p.split(",");return[y/1000,x/1000]})]);
-let landLayer=L.polygon(coarse,{weight:1,interactive:false}).addTo(map);
-const probe=document.createElement("i");probe.hidden=true;document.body.append(probe);
-const cssColor=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
-function paintLand(){landLayer.setStyle({fillColor:"#6e7560",fillOpacity:1,color:"#565c49"})}
-paintLand();
+/* olive land on dark sea: only seen where no Sentinel-2 picture is available (offline, outside saved or recently seen areas) */
+const LAND_STYLE={fillColor:"#6e7560",fillOpacity:1,color:"#565c49",interactive:false};
+let landLayer=L.polygon(coarse,{...LAND_STYLE,weight:1}).addTo(map);
 for(const[n,la,ln,sea]of PLACES)L.marker([la,ln],{interactive:false,keyboard:false,icon:L.divIcon({className:"place"+(sea?" sea":""),html:esc(n),iconSize:null})}).addTo(map);
 map.createPane("lowres").style.zIndex=440;map.getPane("lowres").style.pointerEvents="none";
 map.createPane("ortho").style.zIndex=450;map.getPane("ortho").style.pointerEvents="none";
@@ -388,9 +386,9 @@ async function loadZones(){if(fzLayer||fzLoading)return;fzLoading=true;
     fzErr=false;syncZones()}
   catch(e){fzErr=true}finally{fzLoading=false}}
 const ZONE_MIN=11;
-function syncZones(){if(!F.zones||map.getZoom()<ZONE_MIN){if(fzLayer&&map.hasLayer(fzLayer))map.removeLayer(fzLayer);map.attributionControl.removeAttribution(FZ_SRC);return}
+function syncZones(){if(!LAY.zones||map.getZoom()<ZONE_MIN){if(fzLayer&&map.hasLayer(fzLayer))map.removeLayer(fzLayer);map.attributionControl.removeAttribution(FZ_SRC);return}
   if(!fzLayer){loadZones();return}if(!map.hasLayer(fzLayer)){fzLayer.addTo(map);map.attributionControl.addAttribution(FZ_SRC)}}
-addEventListener("online",()=>{if(F.zones&&!fzLayer)loadZones()});
+addEventListener("online",()=>{if(LAY.zones&&!fzLayer)loadZones()});
 map.on("zoomend",syncZones);
 const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),spotLayer=L.layerGroup().addTo(map);
 
@@ -400,8 +398,7 @@ const zoneLayer=L.layerGroup().addTo(map),windLayer=L.layerGroup().addTo(map),sp
   for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$("loading").textContent=`Loading detailed coastline… ${(got/1048576).toFixed(1)} MB`}
   const txt=new TextDecoder().decode(await new Blob(parts).arrayBuffer());
   const polys=JSON.parse(txt).map(rs=>rs.map(f=>{const o=new Array(f.length/2);let x=0,y=0;for(let i=0,j=0;i<f.length;i+=2,j++){x+=f[i];y+=f[i+1];o[j]=[y/1e4,x/1e4]}return o}));
-  const det=L.polygon(polys,{weight:.8,interactive:false,smoothFactor:1});
-  map.removeLayer(landLayer);landLayer=det;det.addTo(map);det.bringToBack();paintLand();
+  map.removeLayer(landLayer);landLayer=L.polygon(polys,{...LAND_STYLE,weight:.8,smoothFactor:1}).addTo(map).bringToBack();
   $("loading").remove();
 }catch(e){$("loading").textContent="Detailed coastline unavailable – showing overview map"}})();
 
@@ -410,77 +407,64 @@ let KEY="";try{KEY=localStorage.getItem(LS+"-key")||""}catch(e){}
 const WMTS="https://wmts.datafordeler.dk/GeoDanmarkOrto/orto_foraar_webm/1.0.0/WMTS/orto_foraar_webm/default/DFD_GoogleMapsCompatible/";
 const tileUrl=(z,x,y)=>`${WMTS}${z}/${y}/${x}.jpg?apikey=${encodeURIComponent(KEY)}`;
 const ORTHO_ATTR='Aerial photo: GeoDanmark spring orthophoto, Klimadatastyrelsen, via <a href="https://datafordeler.dk/" target="_blank" rel="noopener">Datafordeler</a> (<a href="https://www.sdfe.dk/Media/638052180760639799/Vilk%C3%A5r%20for%20brug%20af%20frie%20geografiske%20data,%20opdateret%20november%202022.pdf" target="_blank" rel="noopener">terms</a>)';
-/* Datafordeler fills water outside the photo flight with white, and some water blocks come out almost black.
-   Both are made see-through so the low-res Sentinel-2 picture underneath shows instead:
-   - white: only when a tile has a white patch or seam (at least 150 pure-white pixels), with a soft edge so no white line is left;
-   - near-black: only when over a third of the tile is near-black, fading out between brightness 20 and 44.
+const PHOTO_MIN=12; // the aerial photo shows from this zoom; further out the map is Sentinel-2 only
+/* Datafordeler fills water outside the photo flight with white. In a tile with a white patch (150+ pure-white pixels):
+   1. the white and near-white is made see-through, so the Sentinel-2 picture underneath shows;
+   2. the light seam along the edge of that gap is cleared too, up to 4 px deep;
+   3. the photo fades out over the 6 px next to the gap, and its water colour there is remembered (learnSea) so the
+      Sentinel-2 fill is tinted to match (tintWater).
    If the tile server ever stops allowing CORS, tiles are shown as they come. */
-let ORTHO_CORS=true;
-function clearWhite(g){const d=g.getImageData(0,0,256,256),a=d.data;let w=0,k=0;
-  for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b),mx=Math.max(r,G,b);
-    if(mn>=248)w++;if(mx<26)k++}
-  const doW=w>=150,doK=k>=21800;if(!doW&&!doK)return;
-  for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b),mx=Math.max(r,G,b);let al=255;
-    if(doW&&mx-mn<16&&mn>=226)al=mn>=246?0:Math.round((246-mn)/20*255);
-    if(doK&&mx<44)al=Math.min(al,mx<=20?0:Math.round((mx-20)/24*255));
-    if(al<255)a[i+3]=al}
-  /* the light seam along the edge of a gap: pale pixels next to a (partly) see-through pixel are cleared, 4 pixels deep */
-  for(let i=0;i<a.length;i+=4)if(a[i+3]<255&&Math.min(a[i],a[i+1],a[i+2])>=90)a[i+3]=0;
-  for(let pass=0;pass<4;pass++){const kill=[];
-    for(let y=0;y<256;y++)for(let x=0;x<256;x++){const i=(y*256+x)*4;if(a[i+3]===0)continue;
-      const r=a[i],G=a[i+1],b=a[i+2],mn=Math.min(r,G,b),mx=Math.max(r,G,b);if(mx<110||mn<70||mx-mn>90)continue;
-      if((x>0&&a[i-1]<128)||(x<255&&a[i+7]<128)||(y>0&&a[i-1021]<128)||(y<255&&a[i+1027]<128))kill.push(i)}
-    if(!kill.length)break;for(const i of kill)a[i+3]=0}
-  /* soft edge: photo pixels within 6 px of a gap fade out, and the photo's own water colour next to the gap is
-     remembered so the fill below (Sentinel-2) is tinted to match it */
-  const D=new Uint8Array(65536);let gap=false;for(let j=0;j<65536;j++)if(a[j*4+3]===0){gap=true}else D[j]=255;
-  if(gap){for(let n=1;n<=6;n++)for(let y=0;y<256;y++)for(let x=0;x<256;x++){const j=y*256+x;if(D[j]!==255)continue;
-      if((x>0&&D[j-1]===n-1)||(x<255&&D[j+1]===n-1)||(y>0&&D[j-256]===n-1)||(y<255&&D[j+256]===n-1))D[j]=n}
-    let sr=0,sg=0,sb=0,c=0;
-    for(let j=0;j<65536;j++){const n=D[j];if(n===0||n>6)continue;const i=j*4,r=a[i],G=a[i+1],b=a[i+2];
-      if(Math.max(r,G,b)<110&&b>r+10&&G>r){sr+=r;sg+=G;sb+=b;c++}a[i+3]=Math.min(a[i+3],Math.round(255*n/7))}
-    if(c>150)learnSea(sr/c,sg/c,sb/c)}
+function clearGaps(g){const d=g.getImageData(0,0,256,256),a=d.data,N=65536,lo=new Uint8Array(N),hi=new Uint8Array(N);let white=0;
+  for(let j=0,i=0;j<N;j++,i+=4){const r=a[i],G=a[i+1],b=a[i+2];lo[j]=Math.min(r,G,b);hi[j]=Math.max(r,G,b);if(lo[j]>=248)white++}
+  if(white<150)return;
+  const dist=new Uint8Array(N).fill(255); // 0 = gap, 1–6 = pixels from the gap, 255 = further away
+  const touches=(j,x,y,v)=>(x>0&&dist[j-1]===v)||(x<255&&dist[j+1]===v)||(y>0&&dist[j-256]===v)||(y<255&&dist[j+256]===v);
+  for(let j=0;j<N;j++)if(lo[j]>=227&&hi[j]-lo[j]<16)dist[j]=0;
+  for(let pass=0;pass<4;pass++){const seam=[];
+    for(let y=0,j=0;y<256;y++)for(let x=0;x<256;x++,j++)if(dist[j]&&hi[j]>=110&&lo[j]>=70&&hi[j]-lo[j]<=90&&touches(j,x,y,0))seam.push(j);
+    if(!seam.length)break;for(const j of seam)dist[j]=0}
+  for(let n=1;n<=6;n++)for(let y=0,j=0;y<256;y++)for(let x=0;x<256;x++,j++)if(dist[j]===255&&touches(j,x,y,n-1))dist[j]=n;
+  let sr=0,sg=0,sb=0,c=0;
+  for(let j=0,i=3;j<N;j++,i+=4){const n=dist[j];if(n===255)continue;a[i]=Math.round(255*n/7);
+    if(n&&hi[j]<110){const r=a[i-3],G=a[i-2],b=a[i-1];if(b>r+10&&G>r){sr+=r;sg+=G;sb+=b;c++}}}
+  if(c>150)learnSea(sr/c,sg/c,sb/c);
   g.putImageData(d,0,0)}
+/* draws a tile image into a canvas, tries CORS first so the pixels can be edited by fix(), and falls back to the
+   plain image if CORS fails; urls are tried in turn (Sentinel-2: 2024, then 2020) */
+function canvasTile(urls,fix,done,onPlain){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
+  let u=0;const load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
+    im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);
+      if(cors)try{fix(g)}catch(e){}else onPlain?.();done(null,cv)};
+    im.onerror=e=>{if(cors)return load(false);if(++u<urls.length)load(true);else done(e,cv)};
+    im.src=urls[u]};
+  return{cv,load}}
+let ORTHO_CORS=true;
 const PhotoLayer=L.TileLayer.extend({getTileUrl(c){return tileUrl(this._getZoomForUrl(),c.x,c.y)},
-  createTile(c,done){const cv=document.createElement("canvas");cv.width=cv.height=256;cv.setAttribute("role","presentation");
-    const url=this.getTileUrl(c),load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
-      im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);if(cors)try{clearWhite(g)}catch(e){}done(null,cv)};
-      im.onerror=e=>{if(cors)load(false);else done(e,cv)};
-      if(!cors)im.onload=(f=>()=>{f();ORTHO_CORS=false})(im.onload);
-      im.src=url};
-    load(ORTHO_CORS);return cv}});
-/* low-res background under the photos: Sentinel-2 cloudless (about 10 m pixels) by EOX, CC BY-NC-SA 4.0; 2020 if a 2024 tile is missing */
+  createTile(c,done){const t=canvasTile([this.getTileUrl(c)],clearGaps,done,()=>{ORTHO_CORS=false});t.load(ORTHO_CORS);return t.cv}});
+/* low-res picture: Sentinel-2 cloudless (about 10 m pixels) by EOX, CC BY-NC-SA 4.0; 2020 if a 2024 tile is missing.
+   It is the whole map below PHOTO_MIN and fills the gaps in the aerial photo above it. */
 const S2Y=["2024","2020"],s2Url=(y,z,x,yy)=>`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${y}_3857/default/g/${z}/${yy}/${x}.jpg`;
-/* Sentinel-2 cloudless shows water almost black. Dark water pixels are recoloured to the dark blue of the aerial photo's water
-   (keeping a little of the texture), so gaps in the aerial photo look like sea instead of black blocks. */
-let SEA_RGB=[4,49,66],seaRedraw=0;try{const v=JSON.parse(localStorage.getItem(LS+"-seargb"));if(Array.isArray(v)&&v.length===3)SEA_RGB=v}catch(e){}
+/* Sentinel-2 cloudless shows water almost black. From PHOTO_MIN, where it shows through the photo gaps, dark water pixels
+   are recoloured to the photo's own water colour (keeping a little of the texture), so the gaps look like sea. */
+let SEA_RGB=[4,49,66],tintTimer=0;try{const v=JSON.parse(localStorage.getItem(LS+"-seargb"));if(Array.isArray(v)&&v.length===3)SEA_RGB=v}catch(e){}
 let seaDrawn=SEA_RGB.slice();
 function learnSea(r,g,b){SEA_RGB=SEA_RGB.map((v,k)=>v*.8+[r,g,b][k]*.2);
-  if(Math.max(...SEA_RGB.map((v,k)=>Math.abs(v-seaDrawn[k])))>4){clearTimeout(seaRedraw);seaRedraw=setTimeout(()=>{seaDrawn=SEA_RGB.slice();
-    try{localStorage.setItem(LS+"-seargb",JSON.stringify(SEA_RGB.map(Math.round)))}catch(e){}if(map.hasLayer(lowres))lowres.redraw()},1500)}}
+  if(Math.max(...SEA_RGB.map((v,k)=>Math.abs(v-seaDrawn[k])))>4){clearTimeout(tintTimer);tintTimer=setTimeout(()=>{seaDrawn=SEA_RGB.slice();
+    try{localStorage.setItem(LS+"-seargb",JSON.stringify(SEA_RGB.map(Math.round)))}catch(e){}lowres.redraw()},1500)}}
 function tintWater(g){const[sr,sg,sb]=seaDrawn;const d=g.getImageData(0,0,256,256),a=d.data;
   for(let i=0;i<a.length;i+=4){const r=a[i],G=a[i+1],b=a[i+2],mx=Math.max(r,G,b);if(mx>=44||r>G+6||r>b+6)continue;
     const w=mx<=26?1:(44-mx)/18,f=.9+mx/130;a[i]=r*(1-w)+sr*f*w;a[i+1]=G*(1-w)+sg*f*w;a[i+2]=b*(1-w)+sb*f*w}
   g.putImageData(d,0,0)}
-const S2Layer=L.TileLayer.extend({createTile(c,done){const cv=document.createElement("canvas"),z=this._getZoomForUrl();cv.width=cv.height=256;cv.setAttribute("role","presentation");
-  let i=0;const load=cors=>{const im=new Image();if(cors)im.crossOrigin="anonymous";
-    im.onload=()=>{const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,256,256);if(cors&&z>=PHOTO_MIN)try{tintWater(g)}catch(e){}done(null,cv)};
-    im.onerror=e=>{if(cors)return load(false);i++;if(i<S2Y.length)load(true);else done(e,cv)};
-    im.src=s2Url(S2Y[i],z,c.x,c.y)};
-  load(true);return cv}});
+const S2Layer=L.TileLayer.extend({createTile(c,done){const z=this._getZoomForUrl(),
+    t=canvasTile(S2Y.map(y=>s2Url(y,z,c.x,c.y)),g=>{if(z>=PHOTO_MIN)tintWater(g)},done);t.load(true);return t.cv}});
 const lowres=new S2Layer("",{pane:"lowres",maxZoom:19,maxNativeZoom:14,minZoom:6,keepBuffer:1,
-  attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'});
-const PHOTO_MIN=12;
+  attribution:'<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data)'}).addTo(map);
 const photo=new PhotoLayer("",{pane:"ortho",maxZoom:19,maxNativeZoom:19,minZoom:PHOTO_MIN,attribution:ORTHO_ATTR,keepBuffer:1});
 let tileErrs=0;photo.on("tileerror",()=>{if(++tileErrs===12)noteUpdate()});photo.on("tileload",()=>{if(tileErrs){tileErrs=0;noteUpdate()}});
 /* layer menu (top right): wind, sea current, water temperature and protection zones can be switched on and off */
 /* sea current arrows are purple double chevrons, so they can't be mistaken for the thin white–red wind arrows */
 function chev(L2,c){const h=-L2/2,k=h+8,o="#0b2730";const v=y=>`M-6,${y+6} L0,${y} L6,${y+6}`,d=v(h)+" "+v(k)+(L2>26?" "+v(k+8):"");
   return `<path d="${d}" fill="none" stroke="${o}" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`}
-let LAY={arrows:true,zones:true,current:false,temp:false,open:false};
-try{Object.assign(LAY,JSON.parse(localStorage.getItem(LS+"-layers")||"{}"))}catch(e){}
-F.arrows=LAY.arrows;F.zones=LAY.zones;
-const saveLay=()=>{try{localStorage.setItem(LS+"-layers",JSON.stringify(LAY))}catch(e){}};
 const ZCOL={year:"#e0312f",half:"#1f6fd1",special:"#e2b400"};
 const LAYERS=[["arrows","Wind","Thin line arrow, points where the wind blows. Number: m/s",`<svg width="24" height="24" viewBox="-12 -12 24 24" style="transform:rotate(45deg)">${"<path d='M0,9 L0,-4' stroke='#0b2730' stroke-width='5' stroke-linecap='round'/><path d='M0,9 L0,-4' stroke='#fff' stroke-width='2.6' stroke-linecap='round'/><path d='M-5,-3 L0,-11 L5,-3Z' fill='#fff' stroke='#0b2730' stroke-width='1.2'/>"}</svg>`],
   ["current","Sea current","Purple chevrons, point where the water flows. Number: m/s",`<svg width="24" height="24" viewBox="-12 -12 24 24" style="transform:rotate(45deg)">${chev(20,"#b46bff")}</svg>`],
@@ -492,13 +476,12 @@ const LayCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.D
   <div class="basenote" id="basenote" aria-live="polite"></div>`;
   L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
   d.querySelector("#laybtn").onclick=()=>setLayOpen(!LAY.open);
-  d.addEventListener("change",e=>{const k=e.target.dataset?.l;if(!k)return;LAY[k]=e.target.checked;if(k in F)F[k]=LAY[k];saveLay();render()});
+  d.addEventListener("change",e=>{const k=e.target.dataset?.l;if(!k)return;LAY[k]=e.target.checked;saveLay();render()});
   return d}});
 new LayCtl().addTo(map);
 function setLayOpen(o){LAY.open=o;saveLay();$("laypanel").hidden=!o;$("laybtn").setAttribute("aria-expanded",String(o))}
 setLayOpen(LAY.open&&innerWidth>=600);
-function syncPhoto(){if(!map.hasLayer(lowres))lowres.addTo(map);
-  if(KEY&&!map.hasLayer(photo))photo.addTo(map);if(!KEY&&map.hasLayer(photo))map.removeLayer(photo);noteUpdate()}
+function syncPhoto(){if(KEY&&!map.hasLayer(photo))photo.addTo(map);if(!KEY&&map.hasLayer(photo))map.removeLayer(photo);noteUpdate()}
 function noteUpdate(){const n=$("basenote");if(!n)return;
   n.textContent=!KEY?"Add your Datafordeler key under “Aerial photos & offline” below the map to see sharp aerial photos.":
     tileErrs>=12?(navigator.onLine?"Photos aren't loading – check the key.":"Offline – only saved areas show photos."):""}
@@ -524,12 +507,12 @@ function toggleLoc(){const b=$("locbtn");
    e=>{flash(e.code===1?"Allow location for this app (Chrome → site settings) to see where you are":"Couldn't get your position");if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;b.setAttribute("aria-pressed","false")}},
    {enableHighAccuracy:true,maximumAge:10000,timeout:30000})}
 
-/* offline areas: z10–16 for the whole area (roads at 1.4 m), z17 (0.7 m) only along the beach and water from photoplan.json */
+/* offline areas: photo zooms PHOTO_MIN–16 for the whole area (roads at 1.4 m), z17 (0.7 m) only along the beach and water from photoplan.json */
 let PLAN=null,AREAS=[],DL=null;try{AREAS=JSON.parse(localStorage.getItem(LS+"-areas")||"[]");if(!Array.isArray(AREAS))AREAS=[]}catch(e){AREAS=[]}
 fetch("photoplan.json").then(r=>r.ok?r.json():null).then(p=>{PLAN=p}).catch(()=>{});
 const tX=(ln,z)=>Math.floor((ln+180)/360*2**z),tY=(la,z)=>Math.floor((1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2*2**z);
 function areaTiles(b){const[[s,w],[n,e]]=b,out=[];
-  for(let z=10;z<=16;z++){const x0=tX(w,z),x1=tX(e,z),y0=tY(n,z),y1=tY(s,z);for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)out.push([z,x,y])}
+  for(let z=PHOTO_MIN;z<=16;z++){const x0=tX(w,z),x1=tX(e,z),y0=tY(n,z),y1=tY(s,z);for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)out.push([z,x,y])}
   if(PLAN?.sharp){const x0=tX(w,17),x1=tX(e,17),y0=tY(n,17),y1=tY(s,17);
     for(let cx=x0>>3;cx<=x1>>3;cx++)for(let cy=y0>>3;cy<=y1>>3;cy++){const m=PLAN.sharp[cx+"_"+cy];if(!m)continue;const M=BigInt("0x"+m);
       for(let j=0;j<8;j++)for(let i=0;i<8;i++){const x=cx*8+i,y=cy*8+j;if((M>>BigInt(j*8+i))&1n&&x>=x0&&x<=x1&&y>=y0&&y<=y1)out.push([17,x,y])}}}
@@ -575,7 +558,8 @@ async function deleteArea(id){const a=AREAS.find(x=>x.id===id);if(!a)return;AREA
   renderOffline();flash("Offline area removed")}
 let deferredInstall=null;
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("hdrinst").hidden=false;renderOffline()});
-$("hdrinst").onclick=async()=>{const p=deferredInstall;deferredInstall=null;$("hdrinst").hidden=true;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()};
+async function install(){const p=deferredInstall;deferredInstall=null;$("hdrinst").hidden=true;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()}
+$("hdrinst").onclick=install;
 window.addEventListener("appinstalled",()=>{deferredInstall=null;$("hdrinst").hidden=true;renderOffline()});
 async function renderOffline(){const el=$("offbody");if(!el)return;
   const est=await navigator.storage?.estimate?.().catch(()=>null),standalone=matchMedia("(display-mode: standalone)").matches;
@@ -602,7 +586,7 @@ async function renderOffline(){const el=$("offbody");if(!el)return;
   $("keysave").onclick=()=>{const v=$("keyin").value.trim();if(!/^[A-Za-z0-9._~+\/=-]{16,200}$/.test(v))return flash("That doesn't look like an API key");
     KEY=v;try{localStorage.setItem(LS+"-key",v)}catch(e){}tileErrs=0;photo.redraw();syncPhoto();renderOffline();flash("Key saved on this phone")};
   $("savearea").onclick=saveArea;if($("stopdl"))$("stopdl").onclick=()=>{if(DL)DL.stop=true};
-  if($("instbtn"))$("instbtn").onclick=async()=>{const p=deferredInstall;deferredInstall=null;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()}}
+  if($("instbtn"))$("instbtn").onclick=install}
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(1)+" GB":b>=1e6?Math.round(b/1e6)+" MB":Math.round(b/1e3)+" kB";
 syncPhoto();renderOffline();
 /* updates: check for a new version on every start and when the app comes back to the front; when a new one takes over, reload once */
@@ -628,7 +612,7 @@ function visible(){const q=F.q.trim().toLowerCase();
 function renderMap(vis){
   spotLayer.clearLayers();zoneLayer.clearLayers();
   for(const s of vis){const col=TYPES[s.type]?.[1]||"#e2632b";
-    if(s.type==="mouth"&&F.zones)L.circle([s.lat,s.lng],{radius:500,color:"#ff3b3b",weight:2,dashArray:"6 5",fillOpacity:.12,interactive:false,pane:"zones"}).addTo(zoneLayer);
+    if(s.type==="mouth"&&LAY.zones)L.circle([s.lat,s.lng],{radius:500,color:"#ff3b3b",weight:2,dashArray:"6 5",fillOpacity:.12,interactive:false,pane:"zones"}).addTo(zoneLayer);
     const m=L.marker([s.lat,s.lng],{icon:L.divIcon({className:"",html:`<div class="pin${s.example?" ex":""}${fits(s)?" match":""}${s.id===selId?" sel":""}" style="--c:${col}"></div>`,iconSize:[20,20],iconAnchor:[10,10]}),title:s.name,keyboard:true,riseOnHover:true});
     m.bindTooltip(esc(s.name),{direction:"top",offset:[0,-10]});m.on("click",()=>openDetail(s.id,true));m.addTo(spotLayer)}
 }
@@ -685,7 +669,7 @@ function windInterp(la,ln){const k=Math.cos(la*Math.PI/180),near=[];
   let W=0,S=0,X=0,Y=0;for(const[dd,sv,dv]of n){const w=1/dd/dd,r=dv*Math.PI/180;W+=w;S+=w*sv;X+=w*sv*Math.sin(r);Y+=w*sv*Math.cos(r)}
   return{s:S/W,d:(Math.atan2(X,Y)*180/Math.PI+360)%360}}
 const arrow=(deg,L2,c,w=2.6)=>`<svg width="40" height="40" viewBox="-20 -20 40 40" style="transform:rotate(${deg}deg)"><path d="M0,${L2/2} L0,${-L2/2+6}" stroke="#0b2730" stroke-width="${w+2.4}" stroke-linecap="round"/><path d="M0,${L2/2} L0,${-L2/2+6}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/><path d="M-5.5,${-L2/2+8} L0,${-L2/2-1} L5.5,${-L2/2+8}Z" fill="${c}" stroke="#0b2730" stroke-width="1.2"/></svg>`;
-function renderArrows(){windLayer.clearLayers();if(!F.arrows||!WIND||wind!=="auto")return;
+function renderArrows(){windLayer.clearLayers();if(!LAY.arrows||!WIND||wind!=="auto")return;
   for(const ll of gridLL(0)){const w=windInterp(ll.lat,ll.lng);if(!w)continue;const c=windColor(w.s);
     windLayer.addLayer(L.marker(ll,{interactive:false,keyboard:false,zIndexOffset:-1000,icon:L.divIcon({className:"warrow",iconSize:[40,40],iconAnchor:[20,20],
       html:arrow(w.d+180,14+Math.min(w.s,20)*1.4,c)+`<b>${Math.round(w.s)}</b>`})}))}}
