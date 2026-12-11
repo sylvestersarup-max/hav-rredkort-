@@ -3,7 +3,7 @@
 A sea trout map of the Danish coast for the phone: aerial photos (GeoDanmark spring orthophoto via Datafordeler)
 over a detailed coastline, and a Layers menu (top right) with live DMI wind arrows (Open-Meteo), sea current and
 water temperature (DMI DKSS ocean model), protection zones,
-your position (GPS), fishing spots, a catch log with minimum-size and closed-season checks, and
+your position (GPS) with a compass that shows which way you face, fishing spots, a catch log with minimum-size and closed-season checks, and
 areas saved for offline use on the beach.
 
 ## Install on Android

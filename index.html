@@ -137,6 +137,13 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .locbtn{width:44px;height:44px;border-radius:8px;border:2px solid #0003;background:var(--card);display:grid;place-items:center;cursor:pointer;padding:0}
 .locbtn svg{width:24px;height:24px;stroke:var(--ink);stroke-width:2;fill:var(--ink)}.locbtn svg circle[fill=none]{fill:none}
 .locbtn[aria-pressed=true]{background:#1a73e8}.locbtn[aria-pressed=true] svg{stroke:#fff;fill:#fff}
+/* my position: blue dot with a heading cone; compass button under the position button */
+.me{position:relative;width:96px;height:96px}.me b{position:absolute;left:40px;top:40px;width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px #0006}
+.me svg{position:absolute;inset:0;width:96px;height:96px;visibility:hidden}.me.hd svg{visibility:visible}
+.cmp{display:flex;align-items:center;gap:6px}.cmp .locbtn path{stroke:none;fill:var(--mute)}
+.cmp .locbtn[aria-pressed=true]{background:var(--card)}.cmp .locbtn[aria-pressed=true] svg{stroke:var(--ink)}.cmp .locbtn[aria-pressed=true] .n{fill:#d93025}
+.cmp .locbtn g{transform-origin:12px 12px}
+.cmp output{background:var(--card);color:var(--ink);border-radius:8px;padding:3px 8px;font:700 14px Archivo,sans-serif;box-shadow:0 1px 4px #0003}.cmp output:empty{display:none}
 .lnk{background:none;border:0;padding:0;font:600 16px Archivo,sans-serif;color:var(--acc2);text-align:left;cursor:pointer;min-height:32px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.detail .hero{grid-template-columns:minmax(0,1fr) 96px}.rose{width:96px;height:96px}.addbar{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -516,11 +523,56 @@ function toggleLoc(){const b=$("locbtn");
   follow=true;b.setAttribute("aria-pressed","true");
   watch=navigator.geolocation.watchPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude],acc=Math.min(p.coords.accuracy||50,2000);LAST_POS=ll;$("addhere").hidden=false;
     if(!me){meAcc=L.circle(ll,{radius:acc,pane:"zones",color:"#1a73e8",weight:1,fillColor:"#1a73e8",fillOpacity:.12,interactive:false}).addTo(map);
-      me=L.circleMarker(ll,{radius:8,pane:"zones",color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1,interactive:false}).addTo(map)}
+      me=L.marker(ll,{pane:"zones",interactive:false,keyboard:false,icon:L.divIcon({className:"",iconSize:[96,96],
+        html:'<div class="me"><svg viewBox="0 0 96 96" aria-hidden="true"><defs><radialGradient id="cone" cx="48" cy="48" r="48" gradientUnits="userSpaceOnUse"><stop offset=".15" stop-color="#1a73e8" stop-opacity=".9"/><stop offset="1" stop-color="#1a73e8" stop-opacity="0"/></radialGradient></defs><path d="M48 48 30 3a48 48 0 0 1 36 0z" fill="url(#cone)" stroke="#fff" stroke-opacity=".6"/></svg><b></b></div>'})}).addTo(map);drawHeading()}
     else{me.setLatLng(ll);meAcc.setLatLng(ll).setRadius(acc)}
     if(follow){follow=false;map.setView(ll,Math.max(map.getZoom(),15),{animate:!RM})}},
    e=>{flash(e.code===1?"Location is blocked. Allow it in the phone's app settings (or the browser's site settings) to see where you are":"Couldn't get your position");if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;b.setAttribute("aria-pressed","false")}},
    {enableHighAccuracy:true,maximumAge:10000,timeout:30000})}
+
+/* compass: which way the phone's top edge points (or the camera, when the phone is held upright), from the
+   phone's orientation sensors. It turns the cone on the position dot and the needle in the compass button. */
+let HEAD=null,headRaf=0,cmpOn=localStorage.getItem(LS+"-compass")!=="off",cmpTimer=null;
+const CmpCtl=L.Control.extend({options:{position:"topleft"},onAdd(){const d=L.DomUtil.create("div","cmp");
+  d.innerHTML='<button type="button" class="locbtn" id="cmpbtn" aria-label="Compass"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke-width="1.5"/><g><path class="n" d="M12 2.5 15.5 12h-7z"/><path class="s" d="M12 21.5 8.5 12h7z"/></g></svg></button><output id="cmpout" aria-live="off"></output>';
+  L.DomEvent.disableClickPropagation(d);d.firstChild.onclick=()=>setCompass(!cmpOn,true);return d}});
+new CmpCtl().addTo(map);
+const ABS="ondeviceorientationabsolute" in window,ORI_EV=ABS?"deviceorientationabsolute":"deviceorientation";
+const RAD=Math.PI/180;
+/* magnetic declination: the sensors point to magnetic north, which in Denmark lies about 4–6° east of true north.
+   Fitted to NOAA's World Magnetic Model 2025 for Denmark (good to about 0.3° until 2029). */
+const declination=(la,ln)=>4.4+.33*(ln-9.75)+.08*(la-55.5);
+function onOrient(e){let h=null;
+  if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;
+  else if((ABS||e.absolute)&&e.alpha!=null){
+    /* top edge and camera direction, both laid flat on the ground and added: the top edge counts when the
+       phone lies flat, the camera (weighted by how far the phone is tipped up) when it is held upright,
+       and the two agree in between */
+    const a=e.alpha*RAD,b=(e.beta||0)*RAD,g=(e.gamma||0)*RAD,sa=Math.sin(a),ca=Math.cos(a),cb=Math.cos(b),sb=Math.sin(b),
+      w=Math.abs(sb),cx=-ca*Math.sin(g)-sa*sb*Math.cos(g),cy=-sa*Math.sin(g)+ca*sb*Math.cos(g);
+    const x=-sa*cb+w*cx,y=ca*cb+w*cy;
+    if(Math.hypot(x,y)<.2)return;h=Math.atan2(x,y)/RAD}
+  if(h==null)return;
+  const c=LAST_POS?L.latLng(LAST_POS):map.getCenter();
+  h=h+declination(c.lat,c.lng)+(screen.orientation?.angle||0);
+  /* smooth the jitter, going the short way round past north */
+  HEAD=HEAD==null?h:HEAD+(((h-HEAD)%360+540)%360-180)*.25;HEAD=(HEAD+360)%360;
+  clearTimeout(cmpTimer);if(!headRaf)headRaf=requestAnimationFrame(()=>{headRaf=0;drawHeading()})}
+function drawHeading(){const on=cmpOn&&HEAD!=null,h=Math.round(HEAD||0)%360;
+  const g=document.querySelector("#cmpbtn g");if(g)g.style.transform=on?`rotate(${-HEAD}deg)`:"";
+  $("cmpout").textContent=on?sector(h)+" "+h+"°":"";
+  const el=me&&me.getElement()?.querySelector(".me");
+  if(el){el.classList.toggle("hd",on);if(on)el.querySelector("svg").style.transform=`rotate(${HEAD}deg)`}}
+/* the choice is remembered; at start-up a phone without a compass just leaves the button off, without a message */
+async function setCompass(on,user){const b=$("cmpbtn");
+  if(on&&user&&typeof DeviceOrientationEvent!=="undefined"&&DeviceOrientationEvent.requestPermission){
+    try{if(await DeviceOrientationEvent.requestPermission()==="denied")on=false}catch(e){}}
+  cmpOn=on;if(user)localStorage.setItem(LS+"-compass",on?"on":"off");b.setAttribute("aria-pressed",String(on));
+  removeEventListener(ORI_EV,onOrient);clearTimeout(cmpTimer);HEAD=null;
+  if(on){addEventListener(ORI_EV,onOrient);
+    cmpTimer=setTimeout(()=>{if(cmpOn&&HEAD==null){if(user)flash("This phone isn't giving a compass direction");setCompass(false,user)}},4000)}
+  drawHeading()}
+setCompass(cmpOn);
 
 /* offline areas: photo zooms PHOTO_MIN–16 for the whole area (roads at 1.4 m), z17 (0.7 m) only along the beach and water from photoplan.json */
 let PLAN=null,AREAS=[],DL=null;try{AREAS=JSON.parse(localStorage.getItem(LS+"-areas")||"[]");if(!Array.isArray(AREAS))AREAS=[]}catch(e){AREAS=[]}
