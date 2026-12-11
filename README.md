@@ -5,6 +5,7 @@ over a detailed coastline, and a Layers menu (top right) with live DMI wind arro
 water temperature (DMI DKSS ocean model), protection zones,
 your position (GPS) with a compass that shows which way you face, fishing spots, a catch log with minimum-size and closed-season checks, and
 areas saved for offline use on the beach.
+Hold a finger on the map for a menu with **Water level** (DMI forecast and nearest tide gauge) and **Add spot**.
 
 ## Install on Android
 1. Open the GitHub Pages address of this repository in Chrome.
@@ -22,6 +23,8 @@ areas saved for offline use on the beach.
   (contains modified Copernicus Sentinel data), CC BY-NC-SA 4.0, personal non-commercial use.
   Wind: Open-Meteo, DMI HARMONIE model. Sea current and water temperature: DMI DKSS storm surge/ocean model via
   DMI's open data API (opendataapi.dmi.dk, CC BY 4.0, no key); backup: Open-Meteo marine API (Météo-France, ~8 km grid).
-  These are model values, not measurements, and are least reliable close to the shore.
+  Water level: DKSS sea-mean-deviation for the nearest sea cell, and the nearest DMI / Coastal Authority tide gauge
+  (oceanObs API, sealev_dvr or sea_reg, cm on DVR90).
+  The DKSS values are model values, not measurements, and are least reliable close to the shore.
   Protection zones (fredningsbælter): Fiskeristyrelsen's official map service (ArcGIS feature layer "Fredningsbælter");
   always check signs and the current executive order on site. Map library: Leaflet (BSD-2-Clause, see `vendor/LEAFLET-LICENSE`).
