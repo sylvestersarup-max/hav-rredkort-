@@ -56,8 +56,6 @@ a{color:var(--acc2)}
 .f{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 14px;min-height:38px;font:600 14px Archivo,sans-serif;cursor:pointer;white-space:nowrap}
 .f[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#fff}
 .mapbottom{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.fab{min-height:48px;border:0;border-radius:999px;padding:0 20px;background:var(--acc);color:#fff;font:700 16px Archivo,sans-serif;cursor:pointer;box-shadow:0 2px 10px #0005}
-.adding .fab{display:none}
 .windbar{width:calc(100vw - 20px);max-width:420px;display:flex;gap:10px;align-items:center;background:var(--card);color:var(--ink);border-radius:12px;padding:8px 10px;box-shadow:0 2px 10px #0004}
 .windbar select{width:auto;flex:none;min-height:40px;padding:6px 8px;font-size:15px}
 .windbar>div{flex:1}.windbar input[type=range]{padding:0;min-height:30px;border:0;background:none}
@@ -102,9 +100,6 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .pin{width:20px;height:20px;border-radius:50%;background:var(--c);border:2.5px solid #0f1c1a;box-shadow:0 1px 4px #0007;transition:transform .15s}
 .pin.match{outline:4px solid #ffd34d;outline-offset:2px}
 .pin.sel{transform:scale(1.35)}
-.addbar{position:absolute;z-index:1000;top:10px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 8px 8px 14px;display:none;gap:10px;align-items:center;font-size:15px;white-space:nowrap}
-.adding .addbar{display:flex}.adding #map{cursor:crosshair}
-.addbar button{background:var(--acc);border:0;color:#fff;border-radius:8px;min-height:36px;padding:0 12px;font-weight:600;cursor:pointer}
 .loading{position:absolute;z-index:1000;top:64px;left:50%;transform:translateX(-50%);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 2px 8px #0003}
 .warrow{pointer-events:none}.warrow svg{display:block;overflow:visible}.warrow b{position:absolute;left:50%;top:100%;transform:translate(-50%,-2px);font:700 11px Archivo,sans-serif;color:#fff;text-shadow:0 0 3px #0009;white-space:nowrap}
 .place{font:700 13px "Archivo Narrow",sans-serif;color:#f4efe0;text-shadow:0 0 3px #000a,0 0 1px #000;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none}
@@ -157,10 +152,8 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 <body>
 <main class="app">
   <div id="map" role="application" aria-label="Map of the Danish coast with fishing spots"></div>
-  <div class="addbar" id="addbar"><span>Tap the coast where you fish</span><button type="button" id="addhere" hidden>My position</button><button type="button" id="addcoords">Type coordinates</button><button type="button" id="addcancel">Cancel</button></div>
   <div class="loading" id="loading">Loading detailed coastline…</div>
   <div class="mapbottom" id="mapbottom">
-    <button class="fab" id="fab" type="button">+ Spot</button>
     <div class="windbar">
       <select id="wd" aria-label="Wind"><option value="auto">Forecast</option><option value="">Not set</option><option>N</option><option>NE</option><option>E</option><option>SE</option><option>S</option><option>SW</option><option>W</option><option>NW</option></select>
       <div id="wtbox" hidden><span class="wtl" id="wtlabel">Forecast time</span><input id="wt" type="range" min="0" max="0" step="1" aria-labelledby="wtlabel"></div>
@@ -313,7 +306,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LS="seatrout-map-v1";
 let state={spots:[],catches:[]};
-let wind="auto",ws=null,adding=false,editing=null,selId=null,spotWinds=[];
+let wind="auto",ws=null,editing=null,selId=null,spotWinds=[];
 let F={q:"",region:null,wind:false};
 let WIND=null,wIdx=0;
 /* map layer menu: which layers are on, and whether the menu is open */
@@ -403,8 +396,7 @@ async function loadZones(){if(fzLayer||fzLoading)return;fzLoading=true;
     fzLayer=L.geoJSON(g,{renderer:ren,pane:"fzones",style:f=>{const k=zoneKind(f.properties||{}),c=ZCOL[k],on=zoneOn(k)!==false;
       return{color:c,weight:2.2,opacity:.95,fillColor:c,fillOpacity:on?.38:.15,dashArray:on?null:"6 5"}},
       onEachFeature:(f,l)=>{const p=f.properties||{},k=zoneKind(p),on=zoneOn(k);
-        l.bindPopup(`<div class="zpop"><b>${esc(p.NAVN||"Protection zone")}</b>${esc(p.FREDNINGSP||"")}<br>${on===true?'<span class="on">Closed to fishing now</span>':on===false?'<span class="off">Open now (closed 16 Sep–15 Mar)</span>':"Special rules – check the official text"}${p.BEMARKNING?`<br><small>${esc(p.BEMARKNING)}</small>`:""}<br><small>Source: Fiskeristyrelsen. Check signs on site.</small></div>`);
-        l.on("click",e=>{if(adding){l.closePopup();}})}});
+        l.bindPopup(`<div class="zpop"><b>${esc(p.NAVN||"Protection zone")}</b>${esc(p.FREDNINGSP||"")}<br>${on===true?'<span class="on">Closed to fishing now</span>':on===false?'<span class="off">Open now (closed 16 Sep–15 Mar)</span>':"Special rules – check the official text"}${p.BEMARKNING?`<br><small>${esc(p.BEMARKNING)}</small>`:""}<br><small>Source: Fiskeristyrelsen. Check signs on site.</small></div>`);}});
     fzErr=false;syncZones()}
   catch(e){fzErr=true}finally{fzLoading=false}}
 const ZONE_MIN=11;
@@ -529,10 +521,10 @@ const LocCtl=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.Do
 new LocCtl().addTo(map);
 function toggleLoc(){const b=$("locbtn");
   if(watch!==null){if(LAST_POS&&!map.getBounds().contains(LAST_POS)){map.setView(LAST_POS,Math.max(map.getZoom(),15));return}
-    navigator.geolocation.clearWatch(watch);watch=null;[me,meAcc].forEach(l=>l&&map.removeLayer(l));me=meAcc=null;LAST_POS=null;b.setAttribute("aria-pressed","false");$("addhere").hidden=true;return}
+    navigator.geolocation.clearWatch(watch);watch=null;[me,meAcc].forEach(l=>l&&map.removeLayer(l));me=meAcc=null;LAST_POS=null;b.setAttribute("aria-pressed","false");return}
   if(!navigator.geolocation){flash("GPS isn't available on this device");return}
   follow=true;b.setAttribute("aria-pressed","true");
-  watch=navigator.geolocation.watchPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude],acc=Math.min(p.coords.accuracy||50,2000);LAST_POS=ll;$("addhere").hidden=false;
+  watch=navigator.geolocation.watchPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude],acc=Math.min(p.coords.accuracy||50,2000);LAST_POS=ll;
     if(!me){meAcc=L.circle(ll,{radius:acc,pane:"zones",color:"#1a73e8",weight:1,fillColor:"#1a73e8",fillOpacity:.12,interactive:false}).addTo(map);
       me=L.marker(ll,{pane:"zones",interactive:false,keyboard:false,icon:L.divIcon({className:"",iconSize:[96,96],
         html:'<div class="me"><svg viewBox="0 0 96 96" aria-hidden="true"><defs><radialGradient id="cone" cx="48" cy="48" r="48" gradientUnits="userSpaceOnUse"><stop offset=".15" stop-color="#1a73e8" stop-opacity=".9"/><stop offset="1" stop-color="#1a73e8" stop-opacity="0"/></radialGradient></defs><path d="M48 48 30 3a48 48 0 0 1 36 0z" fill="url(#cone)" stroke="#fff" stroke-opacity=".6"/></svg><b></b></div>'})}).addTo(map);drawHeading()}
@@ -672,7 +664,6 @@ if("serviceWorker"in navigator){let had=!!navigator.serviceWorker.controller,rel
     document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{});
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded&&!DL){reloaded=true;location.reload()}had=true})}
 
-$("addhere").onclick=e=>{e.stopPropagation();setAdding(false);if(LAST_POS)openSpot(null,L.latLng(LAST_POS))};
 const SECT=["N","NE","E","SE","S","SW","W","NW"];
 const sector=d=>SECT[Math.round(((d%360)+360)%360/45)%8];
 function windAt(la,ln){if(!WIND)return null;let bi=-1,bd=1e9;const k=Math.cos(la*Math.PI/180);
@@ -692,11 +683,8 @@ function renderMap(vis){
     const m=L.marker([s.lat,s.lng],{icon:L.divIcon({className:"",html:`<div class="pin${fits(s)?" match":""}${s.id===selId?" sel":""}" style="--c:${col}"></div>`,iconSize:[20,20],iconAnchor:[10,10]}),title:s.name,keyboard:true,riseOnHover:true});
     m.bindTooltip(esc(s.name),{direction:"top",offset:[0,-10]});m.on("click",()=>{openDetail(s.id);showTab("spots")});m.addTo(spotLayer)}
 }
-map.on("click",e=>{if(!adding)return;setAdding(false);openSpot(null,e.latlng)});
-function setAdding(v){adding=v;document.body.classList.toggle("adding",v)}
-$("addbtn").onclick=$("fab").onclick=()=>{setAdding(true);showTab("map")};
-$("addcancel").onclick=e=>{e.stopPropagation();setAdding(false)};
-$("addcoords").onclick=e=>{e.stopPropagation();setAdding(false);openSpot(null,null)};
+/* new spots come from a long press on the map; this button opens the form at your position (if location is on) or to type one */
+$("addbtn").onclick=()=>openSpot(null,LAST_POS?L.latLng(LAST_POS):null);
 
 /* filters */
 $("regions").innerHTML=REGIONS.map(r=>`<button class="f" type="button" aria-pressed="false" data-r="${esc(r)}">${esc(r)}</button>`).join("");
@@ -848,7 +836,7 @@ for(const t of["pointerup","pointercancel"])mapEl.addEventListener(t,stopPress,t
 mapEl.addEventListener("contextmenu",e=>{if(ownTap(e.target))return;e.preventDefault();e.stopPropagation();pressAt(e.clientX,e.clientY)},true);
 mapEl.addEventListener("click",e=>{if(eatClick){eatClick=false;e.preventDefault();e.stopPropagation()}},true);
 function pressAt(x,y){stopPress();eatClick=true;if(Date.now()-pressedAt<800)return;pressedAt=Date.now();
-  const ll=map.mouseEventToLatLng({clientX:x,clientY:y});if(adding)setAdding(false);navigator.vibrate?.(15);
+  const ll=map.mouseEventToLatLng({clientX:x,clientY:y});navigator.vibrate?.(15);
   const box=document.createElement("div");box.className="pmenu";
   box.innerHTML=`<small>${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</small><button class="btn" type="button">Water level</button><button class="btn pri" type="button">Add spot</button>`;
   const[wl,add]=box.querySelectorAll("button");
@@ -976,7 +964,7 @@ function renderList(vis){
   $("list").innerHTML=sp.length?sp.map(s=>{const n=state.catches.filter(c=>c.spotId===s.id).length;
     return `<button class="spot" type="button" data-id="${esc(s.id)}"><span class="dot" style="--c:${TYPES[s.type]?.[1]}"></span><span><b>${esc(s.name)}</b>
     <small>${esc(regionOf(s))} · ${esc(TYPES[s.type]?.[0]||"")}${n?` · ${n} fish`:""}</small>${fits(s)?`<span class="good">✓ fits the ${esc(spotWind(s))} wind</span>`:""}</span></button>`}).join(""):
-   `<p class="pad hint">${state.spots.length?"No spots match these filters.":"No spots yet. Press “+ Add spot”, then tap where you fish."}</p>`}
+   `<p class="pad hint">${state.spots.length?"No spots match these filters.":"No spots yet. Hold your finger on the map where you fish and choose Add spot."}</p>`}
 $("list").addEventListener("click",e=>{const b=e.target.closest(".spot");if(b)openDetail(b.dataset.id)});
 
 /* wind rose */
@@ -1050,7 +1038,7 @@ function catchProblems(c,sp){const p=[];if(+c.len&&+c.len<40)p.push("Under the 4
 function checkCatch(){const sp=state.spots.find(s=>s.id===$("cspot").value);const p=catchProblems({len:$("clen").value,color:ccolor,date:$("cdate").value},sp);
   $("cwarn").textContent=p.length?p.join(" · ")+" — this fish must be released.":"";if(p.length)$("crel").checked=true}
 ["clen","cdate","cspot"].forEach(i=>$(i).addEventListener("input",checkCatch));
-function openCatch(spotId){if(!state.spots.length){flash("Add a spot first – press “+ Add spot”");return}
+function openCatch(spotId){if(!state.spots.length){flash("Add a spot first – hold your finger on the map and choose Add spot");return}
   $("cspot").innerHTML=state.spots.slice().sort((a,b)=>a.name.localeCompare(b.name,"da")).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
   if(spotId)$("cspot").value=spotId;$("cdate").value=today();for(const i of["clen","ckg","clure","cnotes"])$(i).value="";$("crel").checked=true;
   ccolor="bright";$("ccolor").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.v==="bright")));
@@ -1108,8 +1096,7 @@ let TAB="map";
 function showTab(t,fromBack){if(t===TAB)return;
   if(!fromBack){if(TAB==="map")history.pushState({tab:1},"");else if(t==="map"&&history.state?.tab){history.back();return}}
   TAB=t;for(const b of $("tabbar").children)b.setAttribute("aria-selected",String(b.dataset.tab===t));
-  for(const k of["spots","catches","rules","settings"])$("tab-"+k).hidden=k!==t;
-  if(t!=="map"&&adding)setAdding(false)}
+  for(const k of["spots","catches","rules","settings"])$("tab-"+k).hidden=k!==t}
 $("tabbar").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b)showTab(b.dataset.tab)});
 addEventListener("popstate",()=>showTab("map",true));
 const BottomCtl=L.Control.extend({options:{position:"bottomright"},onAdd(){const d=$("mapbottom");L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);return d}});
