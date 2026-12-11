@@ -516,7 +516,7 @@ function toggleLoc(){const b=$("locbtn");
       me=L.circleMarker(ll,{radius:8,pane:"zones",color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1,interactive:false}).addTo(map)}
     else{me.setLatLng(ll);meAcc.setLatLng(ll).setRadius(acc)}
     if(follow){follow=false;map.setView(ll,Math.max(map.getZoom(),15),{animate:!RM})}},
-   e=>{flash(e.code===1?"Allow location for this app (Chrome → site settings) to see where you are":"Couldn't get your position");if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;b.setAttribute("aria-pressed","false")}},
+   e=>{flash(e.code===1?"Location is blocked. Allow it in the app's settings (or the browser's site settings) to see where you are":"Couldn't get your position");if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;b.setAttribute("aria-pressed","false")}},
    {enableHighAccuracy:true,maximumAge:10000,timeout:30000})}
 
 /* offline areas: photo zooms PHOTO_MIN–16 for the whole area (roads at 1.4 m), z17 (0.7 m) only along the beach and water from photoplan.json */
