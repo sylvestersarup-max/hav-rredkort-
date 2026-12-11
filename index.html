@@ -516,7 +516,7 @@ function toggleLoc(){const b=$("locbtn");
       me=L.circleMarker(ll,{radius:8,pane:"zones",color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1,interactive:false}).addTo(map)}
     else{me.setLatLng(ll);meAcc.setLatLng(ll).setRadius(acc)}
     if(follow){follow=false;map.setView(ll,Math.max(map.getZoom(),15),{animate:!RM})}},
-   e=>{flash(e.code===1?"Location is blocked. Allow it in the app's settings (or the browser's site settings) to see where you are":"Couldn't get your position");if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;b.setAttribute("aria-pressed","false")}},
+   e=>{flash(e.code===1?"Location is blocked. Allow it in the phone's app settings (or the browser's site settings) to see where you are":"Couldn't get your position");if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;b.setAttribute("aria-pressed","false")}},
    {enableHighAccuracy:true,maximumAge:10000,timeout:30000})}
 
 /* offline areas: photo zooms PHOTO_MIN–16 for the whole area (roads at 1.4 m), z17 (0.7 m) only along the beach and water from photoplan.json */
@@ -573,7 +573,7 @@ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredIns
 async function install(){const p=deferredInstall;deferredInstall=null;if(p){p.prompt();await p.userChoice.catch(()=>{})}renderOffline()}
 window.addEventListener("appinstalled",()=>{deferredInstall=null;renderOffline()});
 async function renderOffline(){const el=$("offbody");if(!el)return;
-  const est=await navigator.storage?.estimate?.().catch(()=>null),standalone=matchMedia("(display-mode: standalone)").matches;
+  const est=await navigator.storage?.estimate?.().catch(()=>null),standalone=matchMedia("(display-mode: standalone)").matches||/HavorredkortApp/.test(navigator.userAgent);
   el.innerHTML=`${standalone?"":deferredInstall?`<p style="margin-top:0"><button class="btn pri" id="instbtn" type="button">Install app</button></p>`:
     (/Firefox\//.test(navigator.userAgent)?
     `<p class="alert" style="margin-top:0"><b>Install in Firefox:</b> tap ⋮ (the menu, top or bottom right) → <i>Install</i>, or <i>Add to Home screen</i> (in newer Firefox it can be under ⋮ → <i>More</i>). Then tap <i>Add automatically</i> or drag the icon to your home screen. If nothing appears on the home screen: Android <i>Settings → Apps → Firefox</i> and allow it to add home screen shortcuts.</p>`:
