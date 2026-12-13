@@ -716,12 +716,14 @@ async function liveWind(pts){const la=pts.map(p=>p[0]).join(","),ln=pts.map(p=>p
   const time=a[0].hourly.time;if(!time.every(x=>/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x)))throw 0;
   return{points:pts,time,speed:a.map(x=>x.hourly.wind_speed_10m.map(num)),dir:a.map(x=>x.hourly.wind_direction_10m.map(num)),gust:a.map(x=>x.hourly.wind_gusts_10m.map(num)),
     fetched:new Date().toISOString().slice(0,16)+"Z",source:"Open-Meteo, DMI HARMONIE model (dmi_seamless)"}}
-async function refreshWind(){if(WIND&&Date.now()-Date.parse(WIND.fetched)<45*60e3)return;
-  try{const pts=WIND?.points||(await (await fetch("wind.json")).json()).points;const w=await liveWind(pts);
+/* the forecast points always come from wind.json, so a new point list takes effect at once even with an older forecast saved */
+async function refreshWind(){try{const pts=(await (await fetch("wind.json")).json()).points;
+    if(WIND&&JSON.stringify(WIND.points)===JSON.stringify(pts)&&Date.now()-Date.parse(WIND.fetched)<45*60e3)return;
+    const w=await liveWind(pts);
     try{localStorage.setItem(LS+"-windcache",JSON.stringify(w))}catch(e){}applyWind(w)}catch(e){}}
 function windColor(s){return s<4?"#bfe6f0":s<8?"#ffffff":s<11?"#ffd34d":s<14?"#ff9a4d":"#ff4d4d"}
 /* arrows are placed on an even screen grid, so there are always a few in view however far you zoom in.
-   Wind between the DMI forecast points (about 20–35 km apart) is blended from the nearest four points. */
+   Wind between the DMI forecast points (about 20–35 km apart, closer in Lillebælt and the Vejle, Kolding and Horsens fjords) is blended from the nearest four points. */
 const gap=()=>innerWidth<600?92:120;
 function gridLL(off){const sp=gap(),b=map.getPixelBounds(),out=[],z=map.getZoom(),o=off*sp;
   for(let y=Math.ceil((b.min.y-o)/sp)*sp+o;y<=b.max.y;y+=sp)for(let x=Math.ceil((b.min.x-o)/sp)*sp+o;x<=b.max.x;x+=sp)out.push(map.unproject([x,y],z));
