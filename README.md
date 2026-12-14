@@ -21,7 +21,8 @@ Hold a finger on the map for a menu with **Water level** (DMI forecast and neare
 - Coastline © OpenStreetMap contributors (ODbL). Aerial photos: GeoDanmark / Klimadatastyrelsen via Datafordeler.
   Overview map when zoomed out, and the fill where the aerial photo has no picture (open water): Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH
   (contains modified Copernicus Sentinel data), CC BY-NC-SA 4.0, personal non-commercial use.
-  Wind: Open-Meteo, DMI HARMONIE model. Sea current and water temperature: DMI DKSS storm surge/ocean model via
+  Wind: Open-Meteo, DMI HARMONIE model (forecast points, spot pages, zoomed out); from zoom 9 the arrows come straight from
+  DMI's HARMONIE DINI 2 km grid (opendataapi.dmi.dk, harmonie_dini_sf, CC BY 4.0). Sea current and water temperature: DMI DKSS storm surge/ocean model via
   DMI's open data API (opendataapi.dmi.dk, CC BY 4.0, no key); backup: Open-Meteo marine API (Météo-France, ~8 km grid).
   Water level: DKSS sea-mean-deviation for the nearest sea cell, and the nearest DMI / Coastal Authority tide gauge
   (oceanObs API, sealev_dvr or sea_reg, cm on DVR90).
