@@ -498,7 +498,7 @@ const LAYERS=[["arrows","Wind","Thin line arrow, points where the wind blows. Nu
   ["zones","Protection zones",`<span class="zkey" style="background:${ZCOL.year}"></span>all year <span class="zkey" style="background:${ZCOL.half}"></span>16 Sep–15 Mar <span class="zkey" style="background:${ZCOL.special}"></span>special. Shown when zoomed in; tap a zone for details`,`<svg width="22" height="22" viewBox="0 0 22 22"><path d="M2 2h18v18H2z" fill="${ZCOL.year}" fill-opacity=".5" stroke="${ZCOL.year}" stroke-width="2"/></svg>`]];
 const LayCtl=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div","laymenu");
   d.innerHTML=`<button type="button" class="laybtn" id="laybtn" aria-expanded="false" aria-controls="laypanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Layers<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-  <div class="laypanel" id="laypanel" hidden>${LAYERS.map(([k,t,h,ic])=>`<label class="lay"><input type="checkbox" data-l="${k}"${LAY[k]?" checked":""}><span class="ico" aria-hidden="true">${ic}</span><span>${t}<small>${h}</small></span></label>`).join("")}<p class="laynote" id="wsnote" aria-live="polite"></p><p class="laynote" id="seanote" aria-live="polite"></p></div>
+  <div class="laypanel" id="laypanel" hidden>${LAYERS.map(([k,t,h,ic])=>`<label class="lay"><input type="checkbox" data-l="${k}"${LAY[k]?" checked":""}><span class="ico" aria-hidden="true">${ic}</span><span>${t}<small>${h}</small></span></label>`).join("")}<p class="laynote" id="wsnote" aria-live="polite"></p><p class="laynote" id="wgnote" aria-live="polite"></p><p class="laynote" id="seanote" aria-live="polite"></p></div>
   <div class="basenote" id="basenote" aria-live="polite"></div>`;
   L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
   d.querySelector("#laybtn").onclick=()=>setLayOpen(!LAY.open);
@@ -725,9 +725,11 @@ async function refreshWind(){try{const pts=(await (await fetch("wind.json")).jso
     const w=await liveWind(pts);
     try{localStorage.setItem(LS+"-windcache",JSON.stringify(w))}catch(e){}applyWind(w)}catch(e){}}
 function windColor(s){return s<4?"#bfe6f0":s<8?"#ffffff":s<11?"#ffd34d":s<14?"#ff9a4d":"#ff4d4d"}
-/* arrows are placed on an even screen grid, so there are always a few in view however far you zoom in.
-   Wind between the DMI forecast points (about 20–35 km apart, closer in Lillebælt and the Vejle, Kolding and Horsens fjords) is blended from the nearest four points. */
-const gap=()=>innerWidth<600?92:120;
+/* Wind arrows. From zoom 9 they sit on DMI's own HARMONIE DINI weather model grid (a point every 2 km), so the model's
+   local turns around headlands, fjords and islands show. Zoomed out they skip grid points to stay readable; zoomed in past
+   the grid they are blended in between. Elsewhere (zoomed out, offline, beyond the model's ~2.5 days) the arrows sit on an
+   even screen grid, blended from the nearest four forecast points in wind.json (20–35 km apart, closer around Lillebælt). */
+const gap=()=>innerWidth<600?92:120,wgGap=()=>innerWidth<600?60:76,WG_MIN=9;
 function gridLL(off){const sp=gap(),b=map.getPixelBounds(),out=[],z=map.getZoom(),o=off*sp;
   for(let y=Math.ceil((b.min.y-o)/sp)*sp+o;y<=b.max.y;y+=sp)for(let x=Math.ceil((b.min.x-o)/sp)*sp+o;x<=b.max.x;x+=sp)out.push(map.unproject([x,y],z));
   return out}
@@ -738,11 +740,59 @@ function windInterp(la,ln,ti=wIdx){const k=Math.cos(la*Math.PI/180),near=[];
   if(n[0][0]<1e-4)return{s:n[0][1],d:n[0][2]};
   let W=0,S=0,X=0,Y=0;for(const[dd,sv,dv]of n){const w=1/dd/dd,r=dv*Math.PI/180;W+=w;S+=w*sv;X+=w*sv*Math.sin(r);Y+=w*sv*Math.cos(r)}
   return{s:S/W,d:(Math.atan2(X,Y)*180/Math.PI+360)%360}}
+/* the DINI model's own map projection (Lambert conformal, km); DMI's grid queries only accept these coordinates */
+const DINI=(()=>{const R=6371.229,p0=55.5*Math.PI/180,l0=-8*Math.PI/180,n=Math.sin(p0),T=a=>Math.tan(Math.PI/4+a/2),F=Math.cos(p0)*T(p0)**n/n,r0=R*F/T(p0)**n;
+  return{fwd:ll=>{const r=R*F/T(ll.lat*Math.PI/180)**n,t=n*(ll.lng*Math.PI/180-l0);return[r*Math.sin(t),r0-r*Math.cos(t)]},
+    inv:(x,y)=>{const t=Math.atan2(x,r0-y),r=Math.hypot(x,r0-y);return L.latLng((2*Math.atan((R*F/r)**(1/n))-Math.PI/2)*180/Math.PI,(t/n+l0)*180/Math.PI)}}})();
+let WG=null,wgFail=null,wgBusy=false,wgWant="",wgTimer=0;
+const wgTime=ti=>{const t=new Date(WIND.time[ti]);return isNaN(t)?null:+t};
+const wgHas=(g,t,b)=>!!g&&g.t===t&&g.box.contains(b),wgFailed=(t,b)=>wgHas(wgFail,t,b)&&Date.now()<wgFail.until;
+/* wind on the DINI grid at a place, or null where the loaded grid doesn't reach. Between grid points the wind is blended:
+   the direction from the wind vectors, the speed from the speeds (so turning wind isn't shown weaker than it is) */
+function wgAt(g,x,y){const fi=(x-g.xs[0])/g.dx,fj=(y-g.ys[0])/g.dy,i=Math.floor(fi),j=Math.floor(fj),a=fi-i,b=fj-j;
+  let W=0,S=0,X=0,Y=0;
+  for(const[di,dj,w]of[[0,0,(1-a)*(1-b)],[1,0,a*(1-b)],[0,1,(1-a)*b],[1,1,a*b]]){if(w<1e-6)continue;
+    const s=g.s(j+dj,i+di),d=g.d(j+dj,i+di);if(s==null||d==null)return null;const r=d*Math.PI/180;W+=w;S+=w*s;X+=w*s*Math.sin(r);Y+=w*s*Math.cos(r)}
+  return W?{s:S/W,d:(Math.atan2(X,Y)*180/Math.PI+360)%360}:null}
+function windGridAt(ll,ti){const t=WIND&&wgTime(ti);if(!wgHas(WG,t,L.latLngBounds(ll,ll)))return null;const[x,y]=DINI.fwd(ll);return wgAt(WG,x,y)}
+/* arrow places for the view: every k-th grid point when zoomed out; zoomed far in, blended points in between at the
+   usual wider spacing, so a close-up isn't covered in copies of the same arrow */
+function wgPoints(g){const b=map.getBounds(),c=b.getCenter(),[cx,cy]=DINI.fwd(c),cell=map.latLngToContainerPoint(DINI.inv(cx+g.dx,cy)).distanceTo(map.latLngToContainerPoint(DINI.inv(cx,cy)));
+  const st=cell<wgGap()?Math.ceil(wgGap()/cell):1/Math.max(1,Math.floor(cell/gap())),cs=[b.getSouthWest(),b.getNorthWest(),b.getNorthEast(),b.getSouthEast()].map(DINI.fwd),
+    gi=x=>(x-g.x0)/g.dx,gj=y=>(y-g.y0)/g.dy,out=[],X=cs.map(p=>gi(p[0])),Y=cs.map(p=>gj(p[1]));
+  for(let j=Math.ceil(Math.min(...Y)/st)*st;j<=Math.max(...Y);j+=st)for(let i=Math.ceil(Math.min(...X)/st)*st;i<=Math.max(...X);i+=st){
+    const x=g.x0+i*g.dx,y=g.y0+j*g.dy,ll=DINI.inv(x,y);if(!b.contains(ll))continue;const w=wgAt(g,x,y);if(w)out.push({ll,...w})}
+  return out}
 const arrow=(deg,L2,c,w=2.6)=>`<svg width="40" height="40" viewBox="-20 -20 40 40" style="transform:rotate(${deg}deg)"><path d="M0,${L2/2} L0,${-L2/2+6}" stroke="#0b2730" stroke-width="${w+2.4}" stroke-linecap="round"/><path d="M0,${L2/2} L0,${-L2/2+6}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/><path d="M-5.5,${-L2/2+8} L0,${-L2/2-1} L5.5,${-L2/2+8}Z" fill="${c}" stroke="#0b2730" stroke-width="1.2"/></svg>`;
-function renderArrows(){windLayer.clearLayers();if(!LAY.arrows||!WIND||wind!=="auto")return;
-  for(const ll of gridLL(0)){const w=windInterp(ll.lat,ll.lng);if(!w)continue;const c=windColor(w.s);
-    windLayer.addLayer(L.marker(ll,{interactive:false,keyboard:false,zIndexOffset:-1000,icon:L.divIcon({className:"warrow",iconSize:[40,40],iconAnchor:[20,20],
-      html:arrow(w.d+180,14+Math.min(w.s,20)*1.4,c)+`<b>${Math.round(w.s)}</b>`})}))}}
+function renderArrows(){windLayer.clearLayers();if(!LAY.arrows||!WIND||wind!=="auto")return setWgNote("");
+  const t=wgTime(wIdx),b=map.getBounds(),fine=map.getZoom()>=WG_MIN&&t!=null,ok=fine&&wgHas(WG,t,b);
+  if(fine&&!ok&&!wgFailed(t,b)){clearTimeout(wgTimer);wgTimer=setTimeout(loadWG,400)}
+  const pts=ok?wgPoints(WG):gridLL(0).map(ll=>({ll,...windInterp(ll.lat,ll.lng)})).filter(p=>p.s!=null);
+  for(const w of pts)windLayer.addLayer(L.marker(w.ll,{interactive:false,keyboard:false,zIndexOffset:-1000,icon:L.divIcon({className:"warrow",iconSize:[40,40],iconAnchor:[20,20],
+    html:arrow(w.d+180,14+Math.min(w.s,20)*1.4,windColor(w.s))+`<b>${Math.round(w.s)}</b>`})}));
+  setWgNote(ok?"Arrows: DMI HARMONIE weather model (DMI open data, CC BY 4.0), a point every 2 km. It shows how the wind turns along coasts and fjords, but not gusts and eddies right under a cliff or in a small bay.":
+    !fine?(map.getZoom()<WG_MIN?"Zoom in to see the wind on DMI's 2 km grid.":""):wgBusy?"Loading local wind…":wgFailed(t,b)?wgFail.msg:"")}
+function setWgNote(m){const n=$("wgnote");if(n)n.textContent=m}
+/* one grid request for the view plus a margin, only for the hour on the time slider; DMI asks for gentle use, so it waits until
+   the map stops moving and a busy answer (429) is retried once */
+async function loadWG(){if(!LAY.arrows||!WIND||wind!=="auto"||map.getZoom()<WG_MIN)return;
+  const t=wgTime(wIdx),bx=map.getBounds().pad(.2),want=t+"|"+bx.toBBoxString();if(t==null)return;if(wgBusy){wgWant=want;return}
+  const cs=[bx.getSouthWest(),bx.getNorthWest(),bx.getNorthEast(),bx.getSouthEast()].map(DINI.fwd),X=cs.map(p=>p[0]),Y=cs.map(p=>p[1]),
+    bbox=[Math.floor(Math.min(...X))-2,Math.floor(Math.min(...Y))-2,Math.ceil(Math.max(...X))+2,Math.ceil(Math.max(...Y))+2];
+  if((bbox[2]-bbox[0])*(bbox[3]-bbox[1])>16e4)return setWgNote("Zoom in a little to see the wind on DMI's 2 km grid."); // over ~40,000 grid points
+  wgBusy=true;wgWant="";setWgNote("Loading local wind…");let msg="",wait=6e4;
+  try{const r=await dmiFetch(`https://opendataapi.dmi.dk/v1/forecastedr/collections/harmonie_dini_sf/cube?bbox=${bbox}&crs=native&parameter-name=wind-speed,wind-dir&datetime=${new Date(t).toISOString().replace(".000","")}&f=CoverageJSON`);
+    if(r.ok){const g=covGrid(await r.json()),s=g.get("wind-speed"),d=g.get("wind-dir");
+      if(s&&d&&g.xs.length>1&&g.ys.length>1){const dx=g.xs[1]-g.xs[0],dy=g.ys[1]-g.ys[0];
+        const inside=(j,i)=>i>=0&&j>=0&&i<g.xs.length&&j<g.ys.length;
+        WG={t,box:bx,xs:g.xs,ys:g.ys,dx,dy,x0:g.xs[0]-Math.round(g.xs[0]/dx)*dx,y0:g.ys[0]-Math.round(g.ys[0]/dy)*dy,
+          s:(j,i)=>inside(j,i)?s(0,j,i):null,d:(j,i)=>inside(j,i)?d(0,j,i):null};wgFail=null}
+      else msg="DMI had no local wind for this view."}
+    else if(r.status===429)msg="DMI is busy – showing the coarser forecast; local wind loads when you move the map again in a minute.";
+    else{msg="No local wind for this hour (DMI's 2 km model runs about 2½ days ahead) – showing the coarser forecast.";wait=Infinity}}
+  catch(e){msg=navigator.onLine?"Couldn't load local wind – showing the coarser forecast.":"Offline – showing the saved coarser forecast."}
+  if(msg)wgFail={t,box:bx,msg,until:Date.now()+wait};
+  wgBusy=false;if(wgWant&&wgWant!==want){loadWG();return}renderArrows()}
 map.on("moveend",()=>{renderArrows();renderSea()});
 
 /* sea current and water temperature: DMI's DKSS ocean model (open data, CC BY 4.0, no key needed) for the area in view.
@@ -928,7 +978,7 @@ async function openNow(ll){const cur=openInfo("Wind & water now",ll,"Loading mea
   nowBody(ll,w,g,null);const[m]=await model;if(cur())nowBody(ll,w,g,m)}
 function nowBody(ll,w,g,m){const now=Date.now();
   if(m&&[w,g,m].every(r=>r.reason)){$("infobody").innerHTML=`<p class="alert">${navigator.onLine?"Couldn't reach DMI – try again later.":"Offline – measurements need a connection."}</p>`;return}
-  const ti=WIND?nowIdx():-1,fc=(la,ln)=>{const a=WIND&&windAt(la,ln,ti),b=WIND&&windInterp(la,ln,ti);return b&&{s:b.s,d:b.d,g:a?.g}},
+  const ti=WIND?nowIdx():-1,fc=(la,ln)=>{const a=WIND&&windAt(la,ln,ti),b=WIND&&(windGridAt(L.latLng(la,ln),ti)||windInterp(la,ln,ti));return b&&{s:b.s,d:b.d,g:a?.g}},
     fcLine=f=>f?`${ms(f.s)} m/s${fromDir(f.d)}${f.g!=null?`, gusts ${ms(f.g)}`:""}`:"no forecast",obs=w.value,here=fc(ll.lat,ll.lng);
   let h=`<h3>Wind</h3>`;
   if(obs){const atSt=fc(obs.lat,obs.lng);
