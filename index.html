@@ -729,7 +729,7 @@ function windColor(s){return s<4?"#bfe6f0":s<8?"#ffffff":s<11?"#ffd34d":s<14?"#f
    local turns around headlands, fjords and islands show. Zoomed out they skip grid points to stay readable; zoomed in past
    the grid they are blended in between. Elsewhere (zoomed out, offline, beyond the model's ~2.5 days) the arrows sit on an
    even screen grid, blended from the nearest four forecast points in wind.json (20–35 km apart, closer around Lillebælt). */
-const gap=()=>innerWidth<600?92:120,wgGap=()=>innerWidth<600?60:76,WG_MIN=9;
+const gap=()=>innerWidth<600?92:120,wgGap=()=>innerWidth<600?110:140,WG_MIN=9;
 function gridLL(off){const sp=gap(),b=map.getPixelBounds(),out=[],z=map.getZoom(),o=off*sp;
   for(let y=Math.ceil((b.min.y-o)/sp)*sp+o;y<=b.max.y;y+=sp)for(let x=Math.ceil((b.min.x-o)/sp)*sp+o;x<=b.max.x;x+=sp)out.push(map.unproject([x,y],z));
   return out}
@@ -755,10 +755,10 @@ function wgAt(g,x,y){const fi=(x-g.xs[0])/g.dx,fj=(y-g.ys[0])/g.dy,i=Math.floor(
     const s=g.s(j+dj,i+di),d=g.d(j+dj,i+di);if(s==null||d==null)return null;const r=d*Math.PI/180;W+=w;S+=w*s;X+=w*s*Math.sin(r);Y+=w*s*Math.cos(r)}
   return W?{s:S/W,d:(Math.atan2(X,Y)*180/Math.PI+360)%360}:null}
 function windGridAt(ll,ti){const t=WIND&&wgTime(ti);if(!wgHas(WG,t,L.latLngBounds(ll,ll)))return null;const[x,y]=DINI.fwd(ll);return wgAt(WG,x,y)}
-/* arrow places for the view: every k-th grid point when zoomed out; zoomed far in, blended points in between at the
-   usual wider spacing, so a close-up isn't covered in copies of the same arrow */
+/* arrow places for the view, about wgGap() apart: every k-th grid point when zoomed out; closer in, blended points at that
+   spacing, so a close-up isn't covered in copies of the same arrow */
 function wgPoints(g){const b=map.getBounds(),c=b.getCenter(),[cx,cy]=DINI.fwd(c),cell=map.latLngToContainerPoint(DINI.inv(cx+g.dx,cy)).distanceTo(map.latLngToContainerPoint(DINI.inv(cx,cy)));
-  const st=cell<wgGap()?Math.ceil(wgGap()/cell):1/Math.max(1,Math.floor(cell/gap())),cs=[b.getSouthWest(),b.getNorthWest(),b.getNorthEast(),b.getSouthEast()].map(DINI.fwd),
+  const st=cell<wgGap()*.6?Math.round(wgGap()/cell):wgGap()/cell,cs=[b.getSouthWest(),b.getNorthWest(),b.getNorthEast(),b.getSouthEast()].map(DINI.fwd),
     gi=x=>(x-g.x0)/g.dx,gj=y=>(y-g.y0)/g.dy,out=[],X=cs.map(p=>gi(p[0])),Y=cs.map(p=>gj(p[1]));
   for(let j=Math.ceil(Math.min(...Y)/st)*st;j<=Math.max(...Y);j+=st)for(let i=Math.ceil(Math.min(...X)/st)*st;i<=Math.max(...X);i+=st){
     const x=g.x0+i*g.dx,y=g.y0+j*g.dy,ll=DINI.inv(x,y);if(!b.contains(ll))continue;const w=wgAt(g,x,y);if(w)out.push({ll,...w})}
