@@ -118,6 +118,7 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
 .lay .ico{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:#3d5a54}
 .lay .ico svg{overflow:visible}.lay .ico i{font:700 11px Archivo,sans-serif;font-style:normal;color:#fff;padding:1px 3px;border-radius:4px;border:1px solid #0b2730}
 .pmenu{display:flex;flex-direction:column;gap:8px;min-width:170px}.pmenu small{color:var(--mute);font-size:12px}
+#infobody h3{margin:14px 0 2px}#infobody h3:first-child{margin-top:4px}
 .wlnow{font:700 20px Archivo,sans-serif;margin:4px 0 2px}.wlnow small{font:600 13px Archivo,sans-serif;color:var(--mute)}
 .wlchart{display:block;width:100%;height:auto;margin:10px 0 4px;font:11px Archivo,sans-serif}
 .wlkey{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:3px;margin-right:4px}
@@ -279,10 +280,10 @@ dialog form{padding:20px;max-height:88vh;overflow:auto}
   </div>
 </form></dialog>
 
-<dialog id="wldlg"><form method="dialog">
-  <h2>Water level</h2>
-  <p class="hint" id="wlwhere"></p>
-  <div id="wlbody" aria-live="polite"></div>
+<dialog id="infodlg"><form method="dialog">
+  <h2 id="infottl"></h2>
+  <p class="hint" id="infowhere"></p>
+  <div id="infobody" aria-live="polite"></div>
   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn pri" type="submit">Close</button></div>
 </form></dialog>
 
@@ -666,9 +667,9 @@ if("serviceWorker"in navigator){let had=!!navigator.serviceWorker.controller,rel
 
 const SECT=["N","NE","E","SE","S","SW","W","NW"];
 const sector=d=>SECT[Math.round(((d%360)+360)%360/45)%8];
-function windAt(la,ln){if(!WIND)return null;let bi=-1,bd=1e9;const k=Math.cos(la*Math.PI/180);
-  WIND.points.forEach(([a,b],i)=>{const d=(a-la)**2+((b-ln)*k)**2;if(d<bd&&WIND.speed[i][wIdx]!=null){bd=d;bi=i}});
-  return bi<0?null:{s:WIND.speed[bi][wIdx],d:WIND.dir[bi][wIdx],g:WIND.gust[bi][wIdx]}}
+function windAt(la,ln,ti=wIdx){if(!WIND)return null;let bi=-1,bd=1e9;const k=Math.cos(la*Math.PI/180);
+  WIND.points.forEach(([a,b],i)=>{const d=(a-la)**2+((b-ln)*k)**2;if(d<bd&&WIND.speed[i][ti]!=null){bd=d;bi=i}});
+  return bi<0?null:{s:WIND.speed[bi][ti],d:WIND.dir[bi][ti],g:WIND.gust[bi][ti]}}
 const auto=()=>wind==="auto"&&!!WIND;
 function spotWind(s){if(auto()){const w=windAt(s.lat,s.lng);return w?sector(w.d):null}return wind==="auto"?null:wind}
 const fits=s=>{const w=spotWind(s);return !!w&&!!s.winds?.includes(w)};
@@ -707,7 +708,9 @@ function syncWindUI(){const a=auto();$("wtbox").hidden=!a;$("wsbox").hidden=wind
     $("wsnote").textContent=(old?"This forecast is out of date – it refreshes when you are online. ":"")+`Arrows show where the wind blows. ${WIND.source}, fetched ${WIND.fetched.replace("T"," ").replace("Z","")} UTC.`}
   else renderWind()}
 $("wt").addEventListener("input",e=>{wIdx=+e.target.value;syncWindUI();render()});
-function applyWind(w){WIND=w;const nk=nowKey();let i=WIND.time.findIndex(t=>t>=nk);if(i<0)i=WIND.time.length-1;wIdx=i;
+/* the forecast hour that holds now (or the last one if the forecast is old) */
+function nowIdx(){const nk=nowKey(),i=WIND.time.findIndex(t=>t>=nk);return i<0?WIND.time.length-1:i}
+function applyWind(w){WIND=w;wIdx=nowIdx();
   $("wt").max=WIND.time.length-1;$("wt").value=wIdx;syncWindUI();render()}
 const num=v=>v==null||!Number.isFinite(+v)?null:+v;
 async function liveWind(pts){const la=pts.map(p=>p[0]).join(","),ln=pts.map(p=>p[1]).join(",");
@@ -728,8 +731,8 @@ const gap=()=>innerWidth<600?92:120;
 function gridLL(off){const sp=gap(),b=map.getPixelBounds(),out=[],z=map.getZoom(),o=off*sp;
   for(let y=Math.ceil((b.min.y-o)/sp)*sp+o;y<=b.max.y;y+=sp)for(let x=Math.ceil((b.min.x-o)/sp)*sp+o;x<=b.max.x;x+=sp)out.push(map.unproject([x,y],z));
   return out}
-function windInterp(la,ln){const k=Math.cos(la*Math.PI/180),near=[];
-  WIND.points.forEach(([a,b],i)=>{const s=WIND.speed[i][wIdx],d=WIND.dir[i][wIdx];if(s==null||d==null)return;
+function windInterp(la,ln,ti=wIdx){const k=Math.cos(la*Math.PI/180),near=[];
+  WIND.points.forEach(([a,b],i)=>{const s=WIND.speed[i][ti],d=WIND.dir[i][ti];if(s==null||d==null)return;
     near.push([Math.hypot(a-la,(b-ln)*k),s,d])});
   near.sort((p,q)=>p[0]-q[0]);const n=near.slice(0,4);if(!n.length||n[0][0]>.6)return null;
   if(n[0][0]<1e-4)return{s:n[0][1],d:n[0][2]};
@@ -803,7 +806,7 @@ async function loadSea(){if(!(LAY.current||LAY.temp)||map.getZoom()<9)return;
   let got=null,netFail=0,tried=0;
   for(const c of dkssFor(vb.getCenter(),map.getZoom()>=11)){tried++;
     const base=`https://opendataapi.dmi.dk/v1/forecastedr/collections/dkss_${c}/cube?bbox=${bbox}&crs=crs84&parameter-name=current-u,current-v,water-temperature&f=CoverageJSON`;
-    try{let r=await fetch(base+"&datetime="+encodeURIComponent(dt));if(r.status===400)r=await fetch(base+"&datetime="+encodeURIComponent(iso(t)));
+    try{let r=await dmiFetch(base+"&datetime="+encodeURIComponent(dt));if(r.status===400)r=await dmiFetch(base+"&datetime="+encodeURIComponent(iso(t)));
       if(!r.ok)continue;const d=parseCov(await r.json(),+t);
       const any=d.ys.some((_,yi)=>d.xs.some((_,xi)=>(d.temp?.(yi,xi)??d.u?.(yi,xi))!=null));if(!any)continue;
       const[nm,res]=DKSS[c];got={d,note:`DMI ocean model, ${nm} (grid about ${res<1000?res+" m":(res/1000).toFixed(1)+" km"}). Model values, not measurements – least reliable close to the shore.`,attr:DMI_ATTR};break}
@@ -824,7 +827,7 @@ async function seaOpenMeteo(bx,t){const n=6,la=[],ln=[],ys=[],xs=[];
   const g=A=>(yi,xi)=>A[yi*n+xi];
   return{d:{xs,ys,time:t.toISOString(),u:g(U),v:g(V),temp:g(T)},attr:OM_ATTR,
     note:"DMI couldn't be reached, so this is Open-Meteo's marine forecast with about 8 km cells – too coarse for narrow fjords like Vejle Fjord; treat it as a rough guide."}}
-/* long press on the map (right-click with a mouse): a small menu at that point with Water level and Add spot.
+/* long press on the map (right-click with a mouse): a small menu at that point with Wind & water now, Water level and Add spot.
    Our own timer catches a still finger after PRESS_MS; the browser's own long-press (contextmenu) is used too and
    stopped from doing anything else. Pins, popups and map buttons keep their own taps, a moving finger (panning) or a
    second finger (pinch) cancels, and the click that ends a long press is swallowed so it doesn't close the menu. */
@@ -840,53 +843,59 @@ mapEl.addEventListener("click",e=>{if(eatClick){eatClick=false;e.preventDefault(
 function pressAt(x,y){stopPress();eatClick=true;if(Date.now()-pressedAt<800)return;pressedAt=Date.now();
   const ll=map.mouseEventToLatLng({clientX:x,clientY:y});navigator.vibrate?.(15);
   const box=document.createElement("div");box.className="pmenu";
-  box.innerHTML=`<small>${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</small><button class="btn" type="button">Water level</button><button class="btn pri" type="button">Add spot</button>`;
-  const[wl,add]=box.querySelectorAll("button");
-  wl.onclick=()=>{map.closePopup();openWater(ll)};add.onclick=()=>{map.closePopup();openSpot(null,ll)};
+  box.innerHTML=`<small>${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</small><button class="btn" type="button">Wind &amp; water now</button><button class="btn" type="button">Water level</button><button class="btn pri" type="button">Add spot</button>`;
+  const[now,wl,add]=box.querySelectorAll("button");
+  now.onclick=()=>{map.closePopup();openNow(ll)};wl.onclick=()=>{map.closePopup();openWater(ll)};add.onclick=()=>{map.closePopup();openSpot(null,ll)};
   L.popup({autoPanPadding:[20,80]}).setLatLng(ll).setContent(box).openOn(map)}
 
-/* water level (vandstand) at a point: DMI's storm-surge model DKSS for the nearest sea cell (forecast about 5 days, hourly)
-   and the nearest DMI or Coastal Authority tide gauge (measured every 10 minutes). Both are in cm above normal: the
-   model as the deviation from mean sea level, the gauges on DVR90, the Danish height zero close to average sea level. */
-const OBS="https://opendataapi.dmi.dk/v2/oceanObs/collections";
-let GAUGES=null,wlReq=0;
-async function wlModel(ll,from,to){let netFail=0;const kx=111320*Math.cos(ll.lat*Math.PI/180);
+/* DMI data at a point. Model: DKSS for the nearest sea cell (hourly, about 5 days ahead). Measured: the nearest active
+   DMI or Coastal Authority station within 40 km (further away says little about this spot), every 10 minutes. */
+/* DMI answers 429 when it is busy: wait a moment and ask once more */
+async function dmiFetch(url){const r=await fetch(url);if(r.status!==429)return r;await sleep(2000);return fetch(url)}
+const OBS="https://opendataapi.dmi.dk/v2/oceanObs/collections",MET="https://opendataapi.dmi.dk/v2/metObs/collections";
+let OCEAN=null,infoReq=0;
+async function dkssNear(ll,param,from,to){let netFail=0;const kx=111320*Math.cos(ll.lat*Math.PI/180);
   for(const c of dkssFor(ll)){const res=DKSS[c][1],r=Math.max(1500,res*2.5),dy=r/111320,dx=r/kx,r5=v=>v.toFixed(5);
-    const base=`https://opendataapi.dmi.dk/v1/forecastedr/collections/dkss_${c}/cube?bbox=${r5(ll.lng-dx)},${r5(ll.lat-dy)},${r5(ll.lng+dx)},${r5(ll.lat+dy)}&crs=crs84&parameter-name=sea-mean-deviation&f=CoverageJSON`;
-    try{let q=await fetch(base+"&datetime="+encodeURIComponent(from+"/"+to));if(q.status===400)q=await fetch(base);if(!q.ok)continue;
-      const g=covGrid(await q.json()),f=g.get("sea-mean-deviation");if(!f)continue;
-      const k=/cm/.test(g.unit("sea-mean-deviation"))?1:100;let best=null;
+    const base=`https://opendataapi.dmi.dk/v1/forecastedr/collections/dkss_${c}/cube?bbox=${r5(ll.lng-dx)},${r5(ll.lat-dy)},${r5(ll.lng+dx)},${r5(ll.lat+dy)}&crs=crs84&parameter-name=${param}&f=CoverageJSON`;
+    try{let q=await dmiFetch(base+"&datetime="+encodeURIComponent(from+"/"+to));if(q.status===400)q=await dmiFetch(base);if(!q.ok)continue;
+      const g=covGrid(await q.json()),f=g.get(param);if(!f)continue;let best=null;
       g.ys.forEach((la,yi)=>g.xs.forEach((ln,xi)=>{if(!g.ts.some((_,ti)=>f(ti,yi,xi)!=null))return;
         const d=Math.hypot((la-ll.lat)*111320,(ln-ll.lng)*kx);if(!best||d<best.d)best={d,yi,xi}}));
       if(!best)continue;
-      const series=g.ts.map((t,ti)=>[Date.parse(t),f(ti,best.yi,best.xi)]).filter(([t,v])=>v!=null&&!isNaN(t)).map(([t,v])=>[t,v*k]);
-      if(series.length)return{c,d:best.d,series}}
+      const series=g.ts.map((t,ti)=>[Date.parse(t),f(ti,best.yi,best.xi)]).filter(([t,v])=>v!=null&&!isNaN(t));
+      if(series.length)return{c,d:best.d,unit:g.unit(param),series}}
     catch(e){netFail++}}
   if(netFail)throw new Error("net");return null}
-async function wlGauge(ll,from,to){
-  if(!GAUGES){const q=await fetch(`${OBS}/station/items?limit=10000`);if(!q.ok)throw new Error("net");
-    const by=new Map();
-    for(const f of(await q.json()).features||[]){const p=f.properties||{},c=f.geometry?.coordinates,ps=p.parameterId||[];
-      const prm=ps.includes("sealev_dvr")?"sealev_dvr":ps.includes("sea_reg")?"sea_reg":null;
-      if(!prm||!c||(p.status&&p.status!=="Active")||(p.validTo&&Date.parse(p.validTo)<Date.now()))continue;
-      by.set(p.stationId,{id:p.stationId,name:p.name,owner:p.owner,prm,lat:c[1],lng:c[0]})}
-    GAUGES=[...by.values()]}
-  const kx=111320*Math.cos(ll.lat*Math.PI/180);let st=null,bd=40e3; // further than 40 km away says little about this spot
-  for(const g of GAUGES){const d=Math.hypot((g.lat-ll.lat)*111320,(g.lng-ll.lng)*kx);if(d<bd){bd=d;st=g}}
-  if(!st)return null;
-  const q=await fetch(`${OBS}/observation/items?stationId=${encodeURIComponent(st.id)}&parameterId=${st.prm}&datetime=${encodeURIComponent(from+"/"+to)}&limit=1000&sortorder=observed,DESC`);
+function nearestStation(list,ll,ok){const kx=111320*Math.cos(ll.lat*Math.PI/180);let st=null,bd=40e3;
+  for(const g of list)if(ok(g)){const d=Math.hypot((g.lat-ll.lat)*111320,(g.lng-ll.lng)*kx);if(d<bd){bd=d;st=g}}
+  return st&&{...st,d:bd}}
+const stationList=j=>{const by=new Map();
+  for(const f of j.features||[]){const p=f.properties||{},c=f.geometry?.coordinates;
+    if(!c||(p.status&&p.status!=="Active")||(p.validTo&&Date.parse(p.validTo)<Date.now()))continue;
+    by.set(p.stationId,{id:p.stationId,name:p.name,owner:p.owner,ps:p.parameterId||[],lat:c[1],lng:c[0]})}
+  return[...by.values()]};
+/* measured values from one station, newest last: obsSeries(OBS or MET, station, parameter, from, to) */
+async function obsSeries(api,st,prm,from,to){
+  const q=await dmiFetch(`${api}/observation/items?stationId=${encodeURIComponent(st.id)}&parameterId=${prm}&datetime=${encodeURIComponent(from+"/"+to)}&limit=1000&sortorder=observed,DESC`);
   if(!q.ok)throw new Error("net");
-  const series=((await q.json()).features||[]).map(f=>[Date.parse(f.properties?.observed),f.properties?.value]).filter(([t,v])=>v!=null&&!isNaN(t)).sort((a,b)=>a[0]-b[0]);
-  return series.length?{...st,d:bd,series}:null}
+  return((await q.json()).features||[]).map(f=>[Date.parse(f.properties?.observed),f.properties?.value]).filter(([t,v])=>v!=null&&!isNaN(t)).sort((a,b)=>a[0]-b[0])}
+async function oceanStation(ll,ok){if(!OCEAN){const q=await dmiFetch(`${OBS}/station/items?limit=10000`);if(!q.ok)throw new Error("net");OCEAN=stationList(await q.json())}
+  return nearestStation(OCEAN,ll,ok)}
+async function wlGauge(ll,from,to){const st=await oceanStation(ll,g=>g.ps.includes("sealev_dvr")||g.ps.includes("sea_reg"));if(!st)return null;
+  const series=await obsSeries(OBS,st,st.ps.includes("sealev_dvr")?"sealev_dvr":"sea_reg",from,to);
+  return series.length?{...st,series}:null}
 const cm=v=>{const r=Math.round(v);return(r<0?"−":"+")+Math.abs(r)+" cm"};
 const fmtT=t=>new Date(t).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"});
 const km=d=>d<1000?Math.round(d/10)*10+" m":(d/1000).toFixed(d<10e3?1:0)+" km";
-async function openWater(ll){const my=++wlReq;$("wlwhere").textContent=`At ${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}`;
-  const body=$("wlbody"),now=Date.now(),iso=t=>new Date(t).toISOString().replace(/\.\d+Z$/,"Z");
-  body.innerHTML=`<p class="hint">Loading water level from DMI…</p>`;$("wldlg").showModal();
-  const[m,g]=await Promise.allSettled([wlModel(ll,iso(now-6*3600e3),iso(now+48*3600e3)),wlGauge(ll,iso(now-24*3600e3),iso(now))]);
-  if(my!==wlReq)return; // a newer request has taken over the dialog
-  const model=m.value,gauge=g.value;
+const isoS=t=>new Date(t).toISOString().replace(/\.\d+Z$/,"Z");
+/* opens the shared info dialog with a title and a loading line; returns a check that is false once a newer request took over */
+function openInfo(title,ll,loading){const my=++infoReq;$("infottl").textContent=title;$("infowhere").textContent=`At ${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}`;
+  $("infobody").innerHTML=`<p class="hint">${loading}</p>`;if(!$("infodlg").open)$("infodlg").showModal();return()=>my===infoReq}
+const DMI_SRC=`Source: <a href="https://www.dmi.dk/friedata/" target="_blank" rel="noopener">DMI open data</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).`;
+async function openWater(ll){const cur=openInfo("Water level",ll,"Loading water level from DMI…"),body=$("infobody"),now=Date.now();
+  const[m,g]=await Promise.allSettled([dkssNear(ll,"sea-mean-deviation",isoS(now-6*3600e3),isoS(now+48*3600e3)),wlGauge(ll,isoS(now-24*3600e3),isoS(now))]);
+  if(!cur())return;
+  const k=m.value&&!/cm/.test(m.value.unit)?100:1,model=m.value&&{...m.value,series:m.value.series.map(([t,v])=>[t,v*k])},gauge=g.value;
   if(!model&&!gauge){body.innerHTML=`<p class="alert">${!navigator.onLine?"Offline – water level needs a connection.":
     m.reason||g.reason?"Couldn't reach DMI – try again later.":"DMI has no water level for this place."}</p>`;return}
   let h="";
@@ -900,8 +909,42 @@ async function openWater(ll){const my=++wlReq;$("wlwhere").textContent=`At ${ll.
   h+=`<p class="hint">0 cm is normal water (DVR90, close to average sea level); + is higher, − is lower. `+
     (model?`The forecast is DMI's storm-surge model (${DKSS[model.c][0]}, grid about ${km(DKSS[model.c][1])}) for the nearest sea cell, ${km(model.d)} from here. It's a model, not a measurement, and least exact close to the shore. `:m.reason?"Couldn't load the forecast. ":"")+
     (gauge?`Measured values are from the tide gauge at ${esc(gauge.name)}${gauge.owner&&gauge.owner!=="DMI"?" ("+esc(gauge.owner)+")":""}; the level can differ a little along a fjord. `:g.reason?"Couldn't load the tide gauges. ":"No tide gauge within 40 km. ")+
-    `Source: <a href="https://www.dmi.dk/friedata/" target="_blank" rel="noopener">DMI open data</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>`;
+    DMI_SRC+`</p>`;
   body.innerHTML=h}
+/* Wind & water now: the latest measurements from the nearest DMI stations next to the forecast, so you can see how far off
+   the model is right now. The forecast is also shown at the weather station itself, which is the fair comparison. */
+async function metWind(ll,from,to){const r2=v=>v.toFixed(2);
+  const q=await dmiFetch(`${MET}/station/items?bbox=${r2(ll.lng-.7)},${r2(ll.lat-.4)},${r2(ll.lng+.7)},${r2(ll.lat+.4)}&limit=1000`);if(!q.ok)throw new Error("net");
+  const st=nearestStation(stationList(await q.json()),ll,g=>g.ps.includes("wind_speed"));if(!st)return null;
+  const[sp,gu,dr]=await Promise.all(["wind_speed","wind_max","wind_dir"].map(prm=>obsSeries(MET,st,prm,from,to)));
+  return sp.length?{...st,t:sp.at(-1)[0],s:sp.at(-1)[1],g:gu.at(-1)?.[1],dir:dr.at(-1)?.[1]}:null}
+async function tempGauge(ll,from,to){const st=await oceanStation(ll,g=>g.ps.includes("tw"));if(!st)return null;
+  const s=await obsSeries(OBS,st,"tw",from,to);return s.length?{...st,t:s.at(-1)[0],v:s.at(-1)[1]}:null}
+const ms=v=>v==null?"–":(+v).toFixed(1),fromDir=d=>d==null?"":` from ${sector(d)} (${Math.round(d)}°)`;
+async function openNow(ll){const cur=openInfo("Wind & water now",ll,"Loading measurements from DMI…"),now=Date.now();
+  const model=Promise.allSettled([dkssNear(ll,"water-temperature",isoS(now-3600e3),isoS(now+3600e3))]); // slowest, so it is shown when it arrives
+  const[w,g]=await Promise.allSettled([metWind(ll,isoS(now-2*3600e3),isoS(now)),tempGauge(ll,isoS(now-2*3600e3),isoS(now))]);
+  if(!cur())return;
+  nowBody(ll,w,g,null);const[m]=await model;if(cur())nowBody(ll,w,g,m)}
+function nowBody(ll,w,g,m){const now=Date.now();
+  if(m&&[w,g,m].every(r=>r.reason)){$("infobody").innerHTML=`<p class="alert">${navigator.onLine?"Couldn't reach DMI – try again later.":"Offline – measurements need a connection."}</p>`;return}
+  const ti=WIND?nowIdx():-1,fc=(la,ln)=>{const a=WIND&&windAt(la,ln,ti),b=WIND&&windInterp(la,ln,ti);return b&&{s:b.s,d:b.d,g:a?.g}},
+    fcLine=f=>f?`${ms(f.s)} m/s${fromDir(f.d)}${f.g!=null?`, gusts ${ms(f.g)}`:""}`:"no forecast",obs=w.value,here=fc(ll.lat,ll.lng);
+  let h=`<h3>Wind</h3>`;
+  if(obs){const atSt=fc(obs.lat,obs.lng);
+    h+=`<div class="wlnow">Measured ${ms(obs.s)} m/s <small>${fmtT(obs.t)}</small></div>
+    <div class="hint">${fromDir(obs.dir).trim().replace(/^f/,"F")}${obs.g!=null?`, gusts ${ms(obs.g)} m/s`:""}. DMI station ${esc(obs.name)}, ${km(obs.d)} away.</div>
+    <div class="hint">Forecast at that station: ${fcLine(atSt)}${atSt&&obs.s!=null?` – ${Math.abs(atSt.s-obs.s)<.5?"about right":(atSt.s>obs.s?"higher":"lower")+` than measured by ${ms(Math.abs(atSt.s-obs.s))} m/s`}`:""}.</div>`}
+  else h+=`<p class="hint">${w.reason?"Couldn't load DMI weather stations.":"No DMI weather station within 40 km."}</p>`;
+  h+=`<div class="hint" style="margin-top:6px"><b>Forecast here:</b> ${fcLine(here)}${WIND?` (${esc(fmtTime(WIND.time[ti]))})`:""}.</div>`;
+  h+=`<h3>Water temperature</h3>`;const gv=g.value,mv=m?.value;
+  if(gv)h+=`<div class="wlnow">Measured ${gv.v.toFixed(1)} °C <small>${fmtT(gv.t)}</small></div><div class="hint">Sensor at ${esc(gv.name)}, ${km(gv.d)} away – in a harbour, so it can differ from open water.</div>`;
+  else h+=`<p class="hint">${g.reason?"Couldn't load DMI water sensors.":"No water temperature sensor within 40 km."}</p>`;
+  if(!m)h+=`<p class="hint">Loading the model water temperature…</p>`;
+  else if(mv){const[,v]=mv.series.reduce((a,b)=>Math.abs(b[0]-now)<Math.abs(a[0]-now)?b:a),c=v>100?v-273.15:v;
+    h+=`<div class="hint"><b>Model here:</b> ${c.toFixed(1)} °C (DMI ocean model, ${DKSS[mv.c][0]}, nearest sea cell ${km(mv.d)} away).</div>`}
+  h+=`<p class="hint">Measured wind is the 10-minute average at the station; gusts are the strongest 3-second gust in those 10 minutes. Stations stand on land or at the coast, so open water is often windier. `+DMI_SRC+`</p>`;
+  $("infobody").innerHTML=h}
 /* line chart from 24 hours back to 2 days ahead: the forecast in navy, measured in orange, with a line at now */
 function wlChart(model,obs,now){const W=340,H=180,L0=34,R0=6,T0=8,B0=22,t0=now-24*3600e3,t1=now+48*3600e3;
   const inR=s=>s.filter(([t])=>t>=t0&&t<=t1),M=inR(model),O=inR(obs),all=[...M,...O].map(p=>p[1]);if(!all.length)return"";
